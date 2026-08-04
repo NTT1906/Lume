@@ -13,11 +13,18 @@ private:
     SDK::MaterialPtr* material;
 
 public:
+    struct Line {
+        Vec3 start;
+        Vec3 end;
+        d2d::Color color;
+    };
+
     MCDrawUtil3D(SDK::LevelRenderer* renderer, SDK::ScreenContext* ctx, SDK::MaterialPtr* material = nullptr);
 
     void setMaterial(SDK::MaterialPtr* material) { this->material = material; }
 
     void drawLine(Vec3 const& pos1, Vec3 const& pos2, d2d::Color const& color, bool immediate = false);
+    void drawLines(std::vector<Line> const& lines);
     void drawQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, d2d::Color const& col);
     void fillQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, d2d::Color const& color);
     void drawBox(AABB const& box, d2d::Color const& color);

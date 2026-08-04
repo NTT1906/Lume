@@ -34,6 +34,25 @@ void MCDrawUtil3D::drawLine(Vec3 const& p1, Vec3 const& p2, d2d::Color const& co
     if (immediate) flush();
 }
 
+void MCDrawUtil3D::drawLines(std::vector<Line> const& lines) {
+    if (lines.empty()) return;
+
+    auto scn = screenContext;
+    auto tess = scn->tess;
+    *scn->shaderColor = { 1.f, 1.f, 1.f, 1.f };
+    tess->begin(SDK::Primitive::LineList, 1);
+
+    auto& origin = levelRenderer->getLevelRendererPlayer()->getOrigin();
+    for (auto const& line : lines) {
+        tess->color(line.color);
+
+        Vec3 start = line.start - origin;
+        Vec3 end = line.end - origin;
+        tess->vertex(start.x, start.y, start.z);
+        tess->vertex(end.x, end.y, end.z);
+    }
+}
+
 void MCDrawUtil3D::drawQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, d2d::Color const& col) {
     auto scn = screenContext;
     auto tess = scn->tess;
