@@ -2,6 +2,7 @@
 #include "client/event/Event.h"
 #include "util/Crypto.h"
 #include "mc/common/client/renderer/game/LevelRenderer.h"
+#include "mc/common/client/renderer/screen/ScreenContext.h"
 
 class RenderLevelEvent : public Event {
 public:

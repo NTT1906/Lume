@@ -11,6 +11,9 @@ MCDrawUtil3D::MCDrawUtil3D(SDK::LevelRenderer* renderer, SDK::ScreenContext* ctx
         this->material = SDK::MaterialPtr::getSelectionBoxMaterial();
     }
 }
+void MCDrawUtil3D::setMaterial(SDK::MaterialPtr* material) {
+    this->material = material;
+}
 
 void MCDrawUtil3D::drawLine(Vec3 const& p1, Vec3 const& p2, d2d::Color const& color, bool immediate) {
     auto scn = screenContext;
@@ -40,7 +43,7 @@ void MCDrawUtil3D::drawLines(std::vector<Line> const& lines) {
     auto scn = screenContext;
     auto tess = scn->tess;
     *scn->shaderColor = { 1.f, 1.f, 1.f, 1.f };
-    tess->begin(SDK::Primitive::LineList, 1);
+    tess->begin(SDK::Primitive::LineList, static_cast<int>(lines.size() * 2));
 
     auto& origin = levelRenderer->getLevelRendererPlayer()->getOrigin();
     for (auto const& line : lines) {

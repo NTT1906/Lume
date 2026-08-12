@@ -72,6 +72,14 @@ public:
         "Options::getGamma"
     };
 
+    inline static SigImpl Options_createOption {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 45 ? ? ? ? ? 4D 89 CE 4C 89 C3 49 89 D5 48 89 4D 00 48 8B B5 E0 00 00 00 4C 8B BD D8 00 00 00 48 8B 0D"_sig,
+        "Options::createOption"
+    };
+
     inline static SigImpl Options_getPerspective {
         [](memory::signature_store&, uintptr_t res) {
             return res;

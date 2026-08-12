@@ -211,6 +211,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         MVSIG(MainWindow__windowProcCallback),
         MVSIG(LevelRenderer_renderLevel),
         MVSIG(Options_getGamma),
+        MVSIG(Options_createOption),
         MVSIG(Options_getPerspective),
         MVSIG(Options_setPerspective),
         MVSIG(Options_getHideHand),
@@ -533,10 +534,6 @@ SDK::Font* Latite::getFont() {
 
 void Latite::initialize(HINSTANCE hInst) {
     this->dllInst = hInst;
-
-    if (!controllerInput.start()) {
-        Logger::Warn("Controller keybind input could not be initialized.");
-    }
 
     Latite::getPluginManager().init();
     Logger::Info("Script manager initialized.");
@@ -931,7 +928,6 @@ void Latite::onUpdate(Event& evGeneric) {
             Latite::getConfigManager().saveCurrentConfig();
             Latite::getModuleManager().shutdownForEject();
             Latite::getPluginManager().unloadAll();
-            this->controllerInput.stop();
             this->mainThreadEjectCleanupComplete.store(true, std::memory_order_release);
         }
 
@@ -968,7 +964,6 @@ void Latite::onUpdate(Event& evGeneric) {
         threadsafeInit();
         hasInit = true;
     }
-    controllerInput.update();
     getKeyboard().findTextInput();
     Latite::getPluginManager().runScriptingOperations();
 

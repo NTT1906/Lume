@@ -7,10 +7,28 @@
 #include "client/event/events/SensitivityEvent.h"
 
 namespace {
+    std::shared_ptr<Hook> createOptionHook;
     std::shared_ptr<Hook> getGammaHook;
     std::shared_ptr<Hook> getPerspectiveHook;
     std::shared_ptr<Hook> getHideHandHook;
     std::shared_ptr<Hook> getSensitivityHook;
+    bool* smoothLighting;
+}
+
+void* OptionHooks::Options_createOption(void** outOption, int* arg1, int* arg2, int* arg3,
+                                        const char* translationKey, const char* internalName, bool* value) {
+    auto result = createOptionHook->oFunc<decltype(&Options_createOption)>()(
+        outOption, arg1, arg2, arg3, translationKey, internalName, value);
+
+    if (internalName && std::strcmp(internalName, "gfx_smoothlighting") == 0 && outOption && *outOption) {
+        // Option layout: vtable at +0x00, current value at +0x10, default at +0x11.
+        smoothLighting = reinterpret_cast<bool*>(reinterpret_cast<uintptr_t>(*outOption) + 0x10);
+    }
+    return result;
+}
+
+bool* OptionHooks::getSmoothLighting() {
+    return smoothLighting;
 }
 
 float OptionHooks::Options_getGamma(void* options, void* a2) {
@@ -42,6 +60,8 @@ float OptionHooks::Options_getSensitivity(void* options, unsigned int a2, int a3
 }
 
 OptionHooks::OptionHooks() {
+    createOptionHook = addHook(Signatures::Options_createOption.result, Options_createOption,
+                                "Options::createOption");
     getGammaHook = addHook(Signatures::Options_getGamma.result, Options_getGamma, "Options::getGamma");
     getPerspectiveHook =
         addHook(Signatures::Options_getPerspective.result, Options_getPerspective, "Options::getPerspective");

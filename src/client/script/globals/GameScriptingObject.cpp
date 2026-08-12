@@ -292,8 +292,8 @@ JsValueRef GameScriptingObject::isKeyDown(JsValueRef callee, bool isConstructor,
     if (!Chakra::VerifyParameters({ { arguments[1], JsNumber } })) return JS_INVALID_REFERENCE;
 
     int vKey = Chakra::GetInt(arguments[1]);
-    if (vKey < 0 || (vKey > 255 && !controller_input::isButton(vKey))) {
-        Chakra::ThrowError(L"Key code is not a keyboard key or controller button");
+    if (vKey < 0 || vKey > 255) {
+        Chakra::ThrowError(L"Key code is not a keyboard key");
         return JS_INVALID_REFERENCE;
     }
 
