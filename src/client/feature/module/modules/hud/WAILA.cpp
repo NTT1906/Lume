@@ -75,7 +75,7 @@ std::vector<std::string> WAILA::findPreferredToolItemIds(SDK::Block const& block
                                                   : fastestToolCache;
     if (auto cached = cache.find(&block); cached != cache.end()) return cached->second;
 
-    if (!Signatures::ItemStack_ItemStackBlock.result || !Signatures::ItemStackBase_destructor.result) return {};
+    if (!Signatures::ItemStackVtable.result || !Signatures::ItemStackBase_destructor.result) return {};
 
     auto clientInstance = SDK::ClientInstance::get();
     auto level = clientInstance && clientInstance->minecraft ? clientInstance->minecraft->getLevel() : nullptr;
@@ -90,7 +90,7 @@ std::vector<std::string> WAILA::findPreferredToolItemIds(SDK::Block const& block
     if (!itemCounters[0] || !itemCounters[1]) return {};
 
     alignas(SDK::ItemStack) char storage[sizeof(SDK::ItemStack)] = {};
-    auto candidateStack = SDK::ItemStack::constructFromBlock(storage, block, 1, nullptr);
+    auto candidateStack = SDK::ItemStack::constructBlockItem(storage, block);
     if (!candidateStack) return {};
 
     auto originalItem = candidateStack->item;
@@ -204,12 +204,16 @@ std::optional<std::wstring> WAILA::getLocalizedMinecraftName(std::string const& 
 
 std::wstring WAILA::getBlockDisplayName(SDK::Block const& block, std::string const& localizationKey,
                                         std::string const& fallbackName) const {
-    if (Signatures::ItemStackBase_getHoverName.result && Signatures::ItemStack_ItemStackBlock.result &&
+    if (Signatures::ItemStackBase_getHoverName.result && Signatures::ItemStackVtable.result &&
         Signatures::ItemStackBase_destructor.result) {
         alignas(SDK::ItemStack) char storage[sizeof(SDK::ItemStack)] = {};
-        auto itemStack = SDK::ItemStack::constructFromBlock(storage, block, 1, nullptr);
+        auto itemStack = SDK::ItemStack::constructBlockItem(storage, block);
         if (itemStack) {
-            auto hoverName = itemStack->getHoverName();
+            std::string hoverName;
+            if (itemStack->getItem()) {
+                hoverName = itemStack->getHoverName();
+            }
+
             itemStack->destruct();
             if (!hoverName.empty()) {
                 return util::StrToWStr(hoverName);
@@ -360,8 +364,13 @@ void WAILA::render(DrawUtil& dc, bool isDefault, bool inEditor) {
     bool hasDetail = !target->detail.empty();
     bool showTargetHealth =
         target->type == TargetType::Entity && target->health >= 0.f && std::get<BoolValue>(showHealth).value;
-    int targetMaxHearts =
-        target->maxHealth > 0.f ? static_cast<int>(std::ceil(target->maxHealth / 2.f)) : healthLayout.heartsPerRow;
+    bool showHealthAsText = showTargetHealth && target->maxHealth > healthLayout.maxHealthAsHearts;
+    int targetMaxHearts = healthLayout.heartsPerRow;
+    if (showHealthAsText) {
+        targetMaxHearts = 1;
+    } else if (target->maxHealth > 0.f) {
+        targetMaxHearts = static_cast<int>(std::ceil(target->maxHealth / 2.f));
+    }
     int heartRows =
         showTargetHealth ? (targetMaxHearts + healthLayout.heartsPerRow - 1) / healthLayout.heartsPerRow : 0;
     float healthHeight = heartRows > 0 ? healthLayout.heartSize * heartRows : 0.f;
@@ -378,6 +387,15 @@ void WAILA::render(DrawUtil& dc, bool isDefault, bool inEditor) {
         detailTextSize = {};
     }
 
+    std::wstring healthText;
+    Vec2 healthTextSize {};
+    if (showHealthAsText) {
+        healthText = std::format(L"{:.0f} / {:.0f}", std::ceil(target->health), std::ceil(target->maxHealth));
+        healthTextSize =
+            dc.getTextSize(healthText, Renderer::FontSelection::PrimaryRegular, detailSize, true, cacheText);
+        healthHeight = std::max(healthHeight, healthTextSize.y);
+    }
+
     float textWidth = std::max(titleTextSize.x, detailTextSize.x);
     bool showToolIcons = target->type == TargetType::Block && !target->toolItemIds.empty();
     float toolIconsWidth = showToolIcons ? (toolLayout.iconSize * static_cast<float>(target->toolItemIds.size())) +
@@ -386,6 +404,7 @@ void WAILA::render(DrawUtil& dc, bool isDefault, bool inEditor) {
     if (healthHeight > 0.f) {
         int heartsInWidestRow = std::min(targetMaxHearts, healthLayout.heartsPerRow);
         float healthWidth = healthLayout.heartSize * heartsInWidestRow;
+        if (showHealthAsText) healthWidth += healthLayout.textGap + healthTextSize.x;
         textWidth = std::max(textWidth, healthWidth);
     }
     float contentWidth = panelLayout.iconSlotSize + panelLayout.textGap + textWidth +
@@ -423,7 +442,17 @@ void WAILA::render(DrawUtil& dc, bool isDefault, bool inEditor) {
 
     if (healthHeight > 0.f) {
         y += panelLayout.lineGap;
-        drawHealthHearts(dc, textLeft - 1.5f, y, target->health, target->maxHealth);
+        if (showHealthAsText) {
+            float heartTop = y + ((healthHeight - healthLayout.heartSize) * 0.5f);
+            drawHealthHearts(dc, textLeft - 1.5f, heartTop, std::min(target->health, 2.f), 2.f);
+
+            float healthTextLeft = textLeft + healthLayout.heartSize + healthLayout.textGap;
+            dc.drawText({ healthTextLeft, y, textRight, y + healthHeight }, healthText, detail,
+                        Renderer::FontSelection::SecondaryLight, detailSize, DWRITE_TEXT_ALIGNMENT_LEADING,
+                        DWRITE_PARAGRAPH_ALIGNMENT_CENTER, cacheText);
+        } else {
+            drawHealthHearts(dc, textLeft - 1.5f, y, target->health, target->maxHealth);
+        }
         y += healthHeight;
     }
 
@@ -434,7 +463,7 @@ void WAILA::render(DrawUtil& dc, bool isDefault, bool inEditor) {
                     DWRITE_PARAGRAPH_ALIGNMENT_NEAR, cacheText);
     }
 
-    if (showToolIcons && dc.isMinecraft() && Signatures::ItemStack_ItemStackBlock.result &&
+    if (showToolIcons && dc.isMinecraft() && Signatures::ItemStackVtable.result &&
         Signatures::ItemStackBase_destructor.result) {
         auto clientInstance = SDK::ClientInstance::get();
         auto level = clientInstance && clientInstance->minecraft ? clientInstance->minecraft->getLevel() : nullptr;
@@ -463,7 +492,7 @@ void WAILA::render(DrawUtil& dc, bool isDefault, bool inEditor) {
 
         if (target->block && hasToolCounter) {
             alignas(SDK::ItemStack) char storage[sizeof(SDK::ItemStack)] = {};
-            auto toolStack = SDK::ItemStack::constructFromBlock(storage, *target->block, 1, nullptr);
+            auto toolStack = SDK::ItemStack::constructBlockItem(storage, *target->block);
             if (toolStack) {
                 auto originalItem = toolStack->item;
                 auto originalBlock = toolStack->block;
@@ -757,17 +786,13 @@ void WAILA::drawHealthHearts(DrawUtil& dc, float x, float y, float health, float
         SDK::TexturePtr backgroundTexture {};
         SDK::TexturePtr heartTexture {};
         SDK::TexturePtr halfHeartTexture {};
-        mc.renderCtx->getTexture(&backgroundTexture,
-                                 SDK::ResourceLocation("/resource_packs/vanilla/textures/ui/heart_background",
-                                                       SDK::ResourceFileSystem::AppPackage),
-                                 false);
         mc.renderCtx->getTexture(
-            &heartTexture,
-            SDK::ResourceLocation("/resource_packs/vanilla/textures/ui/heart", SDK::ResourceFileSystem::AppPackage),
-            false);
+            &backgroundTexture,
+            SDK::ResourceLocation("textures/ui/heart_background", SDK::ResourceFileSystem::UserPackage), false);
+        mc.renderCtx->getTexture(
+            &heartTexture, SDK::ResourceLocation("textures/ui/heart", SDK::ResourceFileSystem::UserPackage), false);
         mc.renderCtx->getTexture(&halfHeartTexture,
-                                 SDK::ResourceLocation("/resource_packs/vanilla/textures/ui/heart_half",
-                                                       SDK::ResourceFileSystem::AppPackage),
+                                 SDK::ResourceLocation("textures/ui/heart_half", SDK::ResourceFileSystem::UserPackage),
                                  false);
 
         if (backgroundTexture.textureData && heartTexture.textureData && halfHeartTexture.textureData) {
@@ -861,10 +886,10 @@ void WAILA::drawTargetIcon(DrawUtil& ctxGeneric, TargetInfo const& target, d2d::
                         Renderer::FontSelection::PrimaryRegular, 21.f, DWRITE_TEXT_ALIGNMENT_TRAILING,
                         DWRITE_PARAGRAPH_ALIGNMENT_FAR);
         }
-    } else if (target.type == TargetType::Block && target.block && Signatures::ItemStack_ItemStackBlock.result &&
+    } else if (target.type == TargetType::Block && target.block && Signatures::ItemStackVtable.result &&
                Signatures::ItemStackBase_destructor.result) {
         alignas(SDK::ItemStack) char storage[sizeof(SDK::ItemStack)] = {};
-        SDK::ItemStack* itemStack = SDK::ItemStack::constructFromBlock(storage, *target.block, 1, nullptr);
+        SDK::ItemStack* itemStack = SDK::ItemStack::constructBlockItem(storage, *target.block);
         if (itemStack) {
             itemStack->showPickUp = false;
             itemStack->wasPickedUp = false;

@@ -21,13 +21,13 @@
 #include "modules/game/KillNotification.h"
 
 #include "modules/visual/Fullbright.h"
-#include "modules/visual/Xray.h"
 #include "modules/visual/MotionBlur.h"
 #include "modules/visual/HurtColor.h"
 #include "modules/visual/Hitboxes.h"
-#include "modules/visual/ChunkBorders.h"
+#include "modules/visual/Xray.h"
 #include "modules/visual/ChunkBorderV2.h"
 #include "modules/visual/ChunkBorderV3.h"
+#include "modules/visual/ChunkBorders.h"
 #include "modules/visual/Hitboxes.h"
 #include "modules/visual/BlockOutline.h"
 
@@ -55,6 +55,7 @@
 #include "modules/hud/MovableCoordinates.h"
 #include "modules/hud/FrameTimeDisplay.h"
 #include "modules/hud/WAILA.h"
+#include "modules/hud/DirectionHud.h"
 
 #include "client/event/events/KeyUpdateEvent.h"
 
@@ -64,7 +65,6 @@ ModuleManager::ModuleManager() {
 #endif
     this->items.push_back(std::make_shared<Zoom>());
     this->items.push_back(std::make_shared<Fullbright>());
-    this->items.push_back(std::make_shared<Xray>());
     this->items.push_back(std::make_shared<MotionBlur>());
     // this->items.push_back(std::make_shared<HurtColor>());
     this->items.push_back(std::make_shared<FPSCounter>());
@@ -77,15 +77,18 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<BowIndicator>());
     this->items.push_back(std::make_shared<GuiscaleChanger>());
     this->items.push_back(std::make_shared<DebugInfo>());
-    this->items.push_back(std::make_shared<TabList>());
+    auto tabListModule = std::make_shared<TabList>();
+    this->tabList = tabListModule.get();
+    this->items.push_back(std::move(tabListModule));
     this->items.push_back(std::make_shared<Keystrokes>());
     this->items.push_back(std::make_shared<CinematicCamera>());
     this->items.push_back(std::make_shared<HealthWarning>());
     this->items.push_back(std::make_shared<BreakIndicator>());
     this->items.push_back(std::make_shared<BehindYou>());
-    this->items.push_back(std::make_shared<ChunkBorders>());
+    this->items.push_back(std::make_shared<Xray>());
     this->items.push_back(std::make_shared<ChunkBorderV2>());
     this->items.push_back(std::make_shared<ChunkBorderV3>());
+    this->items.push_back(std::make_shared<ChunkBorders>());
     this->items.push_back(std::make_shared<ArmorHUD>());
     this->items.push_back(std::make_shared<MovablePaperdoll>());
     this->items.push_back(std::make_shared<Hitboxes>());
@@ -106,6 +109,7 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<CustomCoordinates>());
     this->items.push_back(std::make_shared<MovableCoordinates>());
     this->items.push_back(std::make_shared<WAILA>());
+    this->items.push_back(std::make_shared<DirectionHud>());
     this->items.push_back(std::make_shared<FrameTimeDisplay>());
     this->items.push_back(std::make_shared<BlockGame>());
     this->items.push_back(std::make_shared<SkinStealer>());
@@ -119,6 +123,10 @@ ModuleManager::ModuleManager() {
 
 ModuleManager::~ModuleManager() {
     shutdownForEject();
+}
+
+bool ModuleManager::shouldHideModulesForTabList() const noexcept {
+    return tabList && tabList->isEnabled() && tabList->shouldHideModules();
 }
 
 void ModuleManager::shutdownForEject() {

@@ -2,7 +2,7 @@
 #include "GeneralHooks.h"
 #include "client/Latite.h"
 #include "client/misc/ClientMessageQueue.h"
-#include "client/feature/command/commandmanager.h"
+#include "client/feature/command/CommandManager.h"
 #include "client/event/Eventing.h"
 #include "client/script/PluginManager.h"
 #include "../Hooks.h"
@@ -18,10 +18,9 @@ namespace {
     std::shared_ptr<Hook> GameRenderer_renderCurrentFrameHook;
     // std::shared_ptr<Hook> Keyboard_feedHook;
     std::shared_ptr<Hook> MainWindow__windowProcCallbackHook;
-    std::shared_ptr<Hook> GameCore_handleMouseInputHook;
+    std::shared_ptr<Hook> Mouse_processInputQueueHook;
     std::shared_ptr<Hook> LoadLibraryWHook;
     std::shared_ptr<Hook> LoadLibraryAHook;
-    std::shared_ptr<Hook> AveragePingHook;
     std::shared_ptr<Hook> TurnDeltaHook;
     std::shared_ptr<Hook> ClientInputUpdateSystem_tickBaseInputHook;
     std::shared_ptr<Hook> ViewBobHook;
@@ -88,7 +87,7 @@ LRESULT GenericHooks::MainWindow__windowProcCallback(HWND hwnd, UINT msg, WPARAM
     if (msg == WM_SETCURSOR) {
         std::optional<std::reference_wrapper<Screen>> activeScreen = Latite::get().getScreenManager().getActiveScreen();
         SDK::GameCore* gameCore = SDK::GameCore::get();
-        constexpr uintptr_t mouseGrabbedOffset = 0x7D8; // AppPlatform_GameCore::mMouseCapture.
+        constexpr uintptr_t mouseGrabbedOffset = 0x398; // AppPlatform_GameCore::mMouseCapture.
         const bool gameMouseGrabbed =
             gameCore && *reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(gameCore) + mouseGrabbedOffset);
 
@@ -129,17 +128,13 @@ LRESULT GenericHooks::MainWindow__windowProcCallback(HWND hwnd, UINT msg, WPARAM
                                                                                                   lParam);
 }
 
-bool GenericHooks::GameCore_handleMouseInput(void* a1, void* a2, void* a3) { // Made up name
-    const auto res = GameCore_handleMouseInputHook->oFunc<decltype(&GameCore_handleMouseInput)>()(a1, a2, a3);
-
+bool GenericHooks::Mouse_processInputQueue(void* a1, void* a2, void* a3, void* a4) {
+    // The original consumes the queued inputs, so filter them before it runs
     const auto mouse = SDK::MouseDevice::get();
 
-    for (size_t i = 0; i < mouse->inputs.size(); i++) { // This method sucks, but gets the job done
-        auto& start = mouse->inputs.at(i);
-        auto it = std::next(mouse->inputs.begin(), i);
-
-        const auto button = start.action;
-        const auto state = start.data;
+    for (auto it = mouse->inputs.begin(); it != mouse->inputs.end();) {
+        const auto button = it->action;
+        const auto state = it->data;
 
         if (button > 0) {
             Vec2& mousePos = SDK::ClientInstance::get()->cursorPos;
@@ -171,16 +166,20 @@ bool GenericHooks::GameCore_handleMouseInput(void* a1, void* a2, void* a3) { // 
 
             PluginManager::Event ev { L"click", values, true };
             if (Latite::getPluginManager().dispatchEvent(ev)) {
-                mouse->inputs.erase(it);
+                it = mouse->inputs.erase(it);
                 continue;
             }
         }
 
         ClickEvent ev { button, static_cast<char>(state) };
-        if (Eventing::get().dispatch(ev)) mouse->inputs.erase(it);
+        if (Eventing::get().dispatch(ev)) {
+            it = mouse->inputs.erase(it);
+            continue;
+        }
+        ++it;
     }
 
-    return res;
+    return Mouse_processInputQueueHook->oFunc<decltype(&Mouse_processInputQueue)>()(a1, a2, a3, a4);
 }
 
 BOOL __stdcall GenericHooks::hkLoadLibraryW(LPCWSTR lib) {
@@ -189,13 +188,6 @@ BOOL __stdcall GenericHooks::hkLoadLibraryW(LPCWSTR lib) {
     abort();
 #endif
     return 0;
-}
-
-int __fastcall GenericHooks::RakPeer_getAveragePing(void* obj, char* guidOrAddy) {
-    int ping = AveragePingHook->oFunc<decltype(&RakPeer_getAveragePing)>()(obj, guidOrAddy);
-    AveragePingEvent ev { ping };
-    Eventing::get().dispatch(ev);
-    return ping;
 }
 
 void __fastcall GenericHooks::LocalPlayer_applyTurnDelta(void* obj, Vec2& rot) {
@@ -442,7 +434,7 @@ void GenericHooks::hkAppPlatformGDK_releaseMouse(void* _this) {
     Eventing::get().dispatch(ev);
 }
 
-void GenericHooks::hkForwardSoundSubtitle(void* screenModel, std::string const& subtitle, unsigned int direction,
+void GenericHooks::hkForwardSoundSubtitle(void* screenModel, std::string const& subtitle, void const* direction,
                                           unsigned int isOwnSound) {
     if (util::IsPlayingLatiteSound()) return;
 
@@ -467,11 +459,8 @@ GenericHooks::GenericHooks()
     MainWindow__windowProcCallbackHook = addHook(Signatures::MainWindow__windowProcCallback.result,
                                                  MainWindow__windowProcCallback, "MainWindow::_windowProcCallback");
 
-    GameCore_handleMouseInputHook =
-        addHook(Signatures::GameCore_handleMouseInput.result, GameCore_handleMouseInput, "GameCore::handleMouseInput");
-
-    AveragePingHook =
-        addHook(Signatures::RakPeer_GetAveragePing.result, RakPeer_getAveragePing, "RakPeer::GetAveragePing");
+    Mouse_processInputQueueHook =
+        addHook(Signatures::Mouse_processInputQueue.result, Mouse_processInputQueue, "Mouse::processInputQueue");
 
     TurnDeltaHook = addHook(Signatures::LocalPlayer_applyTurnDelta.result, LocalPlayer_applyTurnDelta,
                             "LocalPlayer::applyTurnDelta");

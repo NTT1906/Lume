@@ -31,6 +31,10 @@ HUDEditor::HUDEditor()
 }
 
 void HUDEditor::onRender(Event& ev) {
+    if (!isActive() && Latite::getModuleManager().shouldHideModulesForTabList()) {
+        return;
+    }
+
     D2DUtil dc;
     bool mcRenderer = Latite::get().useMinecraftRenderer();
 
@@ -143,6 +147,10 @@ void HUDEditor::onClick(Event& evGeneric) {
 }
 
 void HUDEditor::onRenderLayer(Event& evGeneric) {
+    if (!isActive() && Latite::getModuleManager().shouldHideModulesForTabList()) {
+        return;
+    }
+
     auto& ev = static_cast<RenderLayerEvent&>(evGeneric);
     bool mcRenderer = Latite::get().useMinecraftRenderer();
 
@@ -230,27 +238,33 @@ void HUDEditor::onRenderLayer(Event& evGeneric) {
     /*if (paperdoll) {
         d2d::Rect rec = paperdoll->getRect();
         rec.bottom += rec.getHeight();
-        //rec.bottom = 0.f;
-        if (((sdk::CustomRenderComponent*)paperdoll->uiComponents[4])->rend->timeToClose > 0.05f) {
+
+     * //rec.bottom = 0.f;
+        if (((sdk::CustomRenderComponent*)paperdoll->uiComponents[4])->rend->timeToClose >
+     * 0.05f) {
 
             rec.left *= uiscale;
             rec.right *= uiscale;
             rec.top *= uiscale;
-            rec.bottom *= uiscale;
+
+     * rec.bottom *= uiscale;
             controls.push_back(rec);
         }
     }
 
     if (playerPos) {
-        d2d::Rect rec = playerPos->getRect();
+ d2d::Rect rec
+     * = playerPos->getRect();
         //rec.bottom = 0.f;
         rec.right = rec.left + (rec.getWidth());
 
-        rec.left *= uiscale;
+ rec.left
+     * *= uiscale;
         rec.right *= uiscale;
         rec.top *= uiscale;
         rec.bottom *= uiscale;
-        controls.push_back(rec);
+
+     * controls.push_back(rec);
     }*/
     //}
 }
@@ -264,6 +278,10 @@ void HUDEditor::onKey(Event& evGeneric) {
 }
 
 void HUDEditor::renderModules(SDK::MinecraftUIRenderContext* ctx, bool forceMinecraftOnly) {
+    if (!isActive() && Latite::getModuleManager().shouldHideModulesForTabList()) {
+        return;
+    }
+
     if (!isActive()) {
         DrawHUDModulesEvent ev {};
         if (Eventing::get().dispatch(ev)) return; // if cancelled

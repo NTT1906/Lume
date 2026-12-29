@@ -5,7 +5,7 @@
 
 namespace SDK {
     class AttributeInstance {
-        char pad[0x80];
+        char pad[0x88];
 
     public:
         // AttributeInstance::getCurrentValue
@@ -28,6 +28,7 @@ namespace SDK {
 
     class Attributes {
     public:
+        // the game numbers these in static init order, so they can shift between versions
         inline static Attribute Hunger = Attribute(2, "minecraft:player.hunger");
         inline static Attribute Saturation = Attribute(3, "minecraft:player.saturation");
         inline static Attribute Health = Attribute(7, "minecraft:health");

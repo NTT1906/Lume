@@ -15,6 +15,7 @@
 
 #include "config/ConfigManager.h"
 #include "misc/ClientMessageQueue.h"
+#include "misc/ServerDetection.h"
 #include "misc/TempStorage.h"
 #include "input/Keyboard.h"
 #include "memory/hook/Hooks.h"
@@ -35,8 +36,7 @@
 #include "mc/common/client/game/ClientInstance.h"
 #include "mc/common/client/game/MinecraftGame.h"
 #include "mc/common/client/game/FontRepository.h"
-#include <winrt/windows.ui.viewmanagement.h>
-#include <winrt/windows.storage.streams.h>
+#include "util/HttpClient.h"
 
 #include <mc/common/client/gui/ScreenView.h>
 #include <mc/common/client/gui/controls/VisualTree.h>
@@ -45,17 +45,12 @@
 #include "event/events/MouseReleaseEvent.h"
 #include "mc/common/client/game/GameCore.h"
 
-using namespace winrt;
-using namespace winrt::Windows::Web::Http;
-using namespace winrt::Windows::Web::Http::Filters;
-using namespace winrt::Windows::Storage::Streams;
-using namespace winrt::Windows::Storage;
-
 #include "render/Renderer.h"
 #include "screen/ScreenManager.h"
 #include "render/asset/Assets.h"
 #include "resource/Resource.h"
 #include "feature/module/modules/game/Freelook.h"
+#include "util/GameAllocator.h"
 
 using namespace std;
 
@@ -86,6 +81,22 @@ namespace {
     DWORD WINAPI ejectThread(LPVOID module) {
         std::this_thread::sleep_for(250ms);
         FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
+    }
+
+    void centerCursorInGameWindow() {
+        auto* gameCore = SDK::GameCore::get();
+        if (!gameCore || !gameCore->hwnd) return;
+
+        RECT clientRect {};
+        if (!GetClientRect(gameCore->hwnd, &clientRect)) return;
+
+        POINT center {
+            (clientRect.left + clientRect.right) / 2,
+            (clientRect.top + clientRect.bottom) / 2,
+        };
+        if (!ClientToScreen(gameCore->hwnd, &center)) return;
+
+        SetCursorPos(center.x, center.y);
     }
 
 }
@@ -168,19 +179,9 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         Latite::get().gameVersion = std::format("{}.{}.{}", major, minor, build);
     }
 
-    /*winrt::Windows::ApplicationModel::Package package = winrt::Windows::ApplicationModel::Package::Current();
-    winrt::Windows::ApplicationModel::PackageVersion version = package.Id().Version();
-
-    {
-        std::string rev = std::to_string(version.Build);
-        std::string rem = rev.substr(0, rev.size() - 2); // remove 2 digits from end
-
-        int ps = std::stoi(rem);
-        std::stringstream ss;
-        ss << version.Major << "." << version.Minor << "." << ps;// hacky
-        Latite::get().gameVersion = ss.str();
-    }*/
     Logger::Info("Minecraft {}", Latite::get().gameVersion);
+    Logger::Info("Using {} memory allocator", GameAllocator::backendName());
+    if (util::IsRunningUnderWine()) Logger::Info("Running under Wine");
 
     Logger::Info("Loading assets");
     Latite::get().dllInst = dll;
@@ -219,25 +220,22 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         MVSIG(ClientInstance_releaseCursor),
         MVSIG(MultiPlayerLevel__subTick),
         MVSIG(ChatScreenController_sendChatMessage),
-        MVSIG(GameCore_handleMouseInput),
+        MVSIG(Mouse_processInputQueue),
         MVSIG(MinecraftGame_onDeviceLost),
         MVSIG(RenderController_getOverlayColor),
         MVSIG(ScreenView_setupAndRender),
-        MVSIG(KeyMap),
         MVSIG(MinecraftGame__update),
+        MVSIG(AppPlatform_GameCorePC_pickImage),
         MVSIG(GpuInfo),
-        MVSIG(RakPeer_GetAveragePing),
         MVSIG(ClientInputUpdateSystemInternal_tickUpdateClientInput),
         MVSIG(LocalPlayer_applyTurnDelta),
         MVSIG(ItemStackBase_getHoverName),
         MVSIG(I18n_getI18n),
-        MVSIG(ItemStack_ItemStackBlock),
         MVSIG(ItemStackVtable),
         MVSIG(ItemStackBase_destructor),
         MVSIG(Vtable::Level),
         MVSIG(Tessellator_begin),
         MVSIG(Tessellator_vertex),
-        MVSIG(Tessellator_color),
         MVSIG(MeshHelpers_renderMeshImmediately),
         MVSIG(BaseActorRenderContext_BaseActorRenderContext),
         MVSIG(ItemRenderer_renderGuiItemNew),
@@ -262,7 +260,6 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         MVSIG(ClientInstanceScreenModel_forwardSoundSubtitle),
         MVSIG(BaseActorRenderer_renderText),
         MVSIG(AppPlatformGDK_releaseMouse),
-        MVSIG(AppPlatform_GameCorePC_pickImage),
         MVSIG(Misc::Platform_GameCore),
         MVSIG(Misc::mouseDevice),
     };
@@ -311,7 +308,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
     MH_Initialize();
     new (hooks) LatiteHooks();
 
-    new (keyboardBuf) Keyboard(reinterpret_cast<int*>(Signatures::KeyMap.result));
+    new (keyboardBuf) Keyboard();
 
     Logger::Info("Waiting for game to load..");
 
@@ -485,8 +482,6 @@ int Latite::getSelectedLanguage() {
 }
 
 void Latite::queueEject() noexcept {
-    // auto app = winrt::Windows::UI::ViewManagement::ApplicationView::GetForCurrentView();
-    // app.Title(L"");
     SetWindowTextW(SDK::GameCore::get()->hwnd, L"Minecraft");
     if (this->shouldEject.exchange(true, std::memory_order_acq_rel)) {
         return;
@@ -567,7 +562,6 @@ void Latite::threadsafeInit() {
     // TODO: latite beta only
     // if (SDK::ClientInstance::get()->minecraftGame->xuid.size() > 0) wnd->postXUID();
 
-    // auto app = winrt::Windows::UI::ViewManagement::ApplicationView::GetForCurrentView();
     std::string vstr(this->version);
 
 #if defined(LATITE_NIGHTLY)
@@ -578,7 +572,6 @@ void Latite::threadsafeInit() {
     auto ws = util::StrToWStr("Latite Client " + vstr);
 #endif
 
-    // app.Title(ws);
     SetWindowTextW(SDK::GameCore::get()->hwnd, ws.c_str());
     Latite::getPluginManager().loadPrerunScripts();
     Logger::Info("Loaded startup scripts");
@@ -594,24 +587,16 @@ void Latite::threadsafeInit() {
                             { util::StrToWStr(util::KeyToString(Latite::get().getMenuKey().value)) }));
 }
 
-static void blockModules(std::string_view moduleName, std::string_view serverName,
-                         std::string_view featuredServerName = {}) {
-    auto* connectionInfo = SDK::RemoteConnectorComposite::getConnectionInfo();
-
+static void setModuleBlocked(std::string_view moduleName, bool shouldBlock) {
     std::vector<std::wstring> blockedList;
-    if (connectionInfo &&
-        (connectionInfo->unresolvedUrl.find(serverName) != std::string::npos ||
-         connectionInfo->hostIpAddress.find(serverName) != std::string::npos ||
-         (!featuredServerName.empty() && connectionInfo->thirdPartyServerInfo.creatorName == featuredServerName))) {
-        Latite::getModuleManager().forEach([&](std::shared_ptr<Module> mod) {
-            if (!mod->isBlocked()) {
-                if (mod->name() == moduleName) {
-                    blockedList.push_back(mod->getDisplayName());
-                    mod->setBlocked(true);
-                }
+    Latite::getModuleManager().forEach([&](std::shared_ptr<Module> mod) {
+        if (mod->name() == moduleName && mod->isBlocked() != shouldBlock) {
+            if (shouldBlock) {
+                blockedList.push_back(mod->getDisplayName());
             }
-        });
-    }
+            mod->setBlocked(shouldBlock);
+        }
+    });
 
     if (!blockedList.empty()) {
         std::wstring str;
@@ -628,18 +613,15 @@ static void blockModules(std::string_view moduleName, std::string_view serverNam
 
 void Latite::updateModuleBlocking() {
     auto* connectionInfo = SDK::RemoteConnectorComposite::getConnectionInfo();
-    if (!connectionInfo) return;
+    const auto* server = ServerDetection::identify(connectionInfo);
+    const bool isHiveOrGalaxite =
+        server && (server->id == ServerDetection::ServerId::Hive || server->id == ServerDetection::ServerId::Galaxite);
+    const bool isCubeCraft = server && server->id == ServerDetection::ServerId::CubeCraft;
 
-    if (!connectionInfo->unresolvedUrl.empty() || !connectionInfo->hostIpAddress.empty() ||
-        !connectionInfo->thirdPartyServerInfo.creatorName.empty()) {
-        // scuffed but we don't have a proper static management system
+    static_assert(std::is_base_of_v<Module, Freelook>);
 
-        static_assert(std::is_base_of_v<Module, Freelook>);
-
-        blockModules("Freelook", "hivebedrock", "The Hive");
-        blockModules("Freelook", "galaxite");
-    } else {
-    }
+    setModuleBlocked("Freelook", isHiveOrGalaxite);
+    setModuleBlocked("Gyro", isCubeCraft);
 }
 
 std::string Latite::getBuildTimestamp() {
@@ -853,35 +835,28 @@ void Latite::initL10n() {
 }
 
 namespace {
-    winrt::Windows::Foundation::IAsyncAction doDownloadAssets() {
-        auto http = HttpClient();
-
-        auto folderPath = util::GetLatitePath() / "Assets";
-
-        winrt::Windows::Foundation::Uri requestUri(
-            util::StrToWStr("https://raw.githubusercontent.com/Imrglop/Latite-Releases/main/bin/ChakraCore.dll"));
-
-        auto buffer = co_await http.GetBufferAsync(requestUri);
-
-        std::filesystem::create_directories(folderPath);
-
-        auto folder = co_await StorageFolder::GetFolderFromPathAsync(folderPath.wstring());
-        auto file = co_await folder.CreateFileAsync(L"ChakraCore.dll", CreationCollisionOption::OpenIfExists);
-        IRandomAccessStream stream = co_await file.OpenAsync(FileAccessMode::ReadWrite);
-
-        DataWriter writer(stream);
-        writer.WriteBuffer(buffer);
-        writer.StoreAsync().get();
-        writer.FlushAsync().get();
-        co_return;
-    }
+    constexpr auto chakraCoreUrl = L"https://raw.githubusercontent.com/Imrglop/Latite-Releases/main/bin/ChakraCore.dll";
 }
 
 void Latite::downloadChakraCore() {
-    if (!downloadingAssets) {
-        this->downloadingAssets = true;
-        doDownloadAssets();
+    if (downloadingAssets) return;
+    downloadingAssets = true;
+
+    auto download = http::request(L"GET", chakraCoreUrl);
+    if (!download || download->status != 200) {
+        Logger::Warn("Could not download ChakraCore: {}",
+                     download ? std::format("HTTP {}", download->status) : download.error());
+        downloadingAssets = false;
+        return;
     }
+
+    auto assetPath = util::GetLatitePath() / "Assets" / "ChakraCore.dll";
+    std::filesystem::create_directories(assetPath.parent_path());
+    std::ofstream output(assetPath, std::ios::binary);
+    output.write(reinterpret_cast<char const*>(download->body.data()), download->body.size());
+    if (!output) Logger::Warn("Could not write ChakraCore.dll to {}", assetPath.string());
+
+    downloadingAssets = false;
 }
 
 void Latite::initLanguageSetting() {
@@ -945,7 +920,8 @@ void Latite::onUpdate(Event& evGeneric) {
 
     auto* connectionInfo = SDK::RemoteConnectorComposite::getConnectionInfo();
 
-    if (!connectionInfo || connectionInfo->hostIpAddress.empty()) {
+    if (!connectionInfo || (connectionInfo->unresolvedUrl.empty() && connectionInfo->hostIpAddress.empty() &&
+                            connectionInfo->thirdPartyServerInfo.creatorName.empty())) {
         // updateModuleBlocking();
         getModuleManager().forEach([](std::shared_ptr<Module> mod) {
             mod->setBlocked(false);
@@ -953,9 +929,7 @@ void Latite::onUpdate(Event& evGeneric) {
     }
 
     if (std::get<BoolValue>(centerCursorMenus) && SDK::ClientInstance::get()->minecraftGame->isCursorGrabbed()) {
-        RECT r = { 0, 0, 0, 0 };
-        GetClientRect(SDK::GameCore::get()->hwnd, &r);
-        SetCursorPos((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        centerCursorInGameWindow();
     }
 
     latiteUsers = latiteUsersDirty;
@@ -1112,9 +1086,7 @@ void Latite::onTick(Event& ev) {
 
 void Latite::onMouseRelease(Event& ev) {
     if (std::get<BoolValue>(centerCursorMenus)) {
-        RECT r = { 0, 0, 0, 0 };
-        GetClientRect(SDK::GameCore::get()->hwnd, &r);
-        SetCursorPos((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        centerCursorInGameWindow();
     }
 }
 

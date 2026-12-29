@@ -1,10 +1,8 @@
 #include "pch.h"
 #include "Util.h"
 #include "mc/common/client/game/ClientInstance.h"
+#include "mc/common/client/sound/SoundPlayerInterface.h"
 #include "mc/common/resources/ResourcePackManager.h"
-#include "mc/common/world/Minecraft.h"
-#include "mc/common/client/renderer/game/LevelRendererPlayer.h"
-#include "mc/common/client/renderer/game/LevelRenderer.h"
 #include "client/Latite.h"
 #include "client/render/Renderer.h"
 
@@ -512,12 +510,15 @@ std::vector<std::string> util::SplitString(std::string const& s, char delim) {
 }
 
 void util::PlaySoundUI(std::string const& sound, float volume, float pitch) {
-    auto cInst = SDK::ClientInstance::get();
-    auto lr = cInst->levelRenderer;
-    if (lr) {
-        LatiteSoundScope scope;
-        cInst->minecraft->getLevel()->playSoundEvent(sound, lr->getLevelRendererPlayer()->getOrigin(), volume, pitch);
-    } // TODO: make it work outside world
+    auto clientInstance = SDK::ClientInstance::get();
+    if (!clientInstance) return;
+
+    auto soundEngine = clientInstance->getSoundEngine();
+    auto* soundEngineInterface = soundEngine.get();
+    if (!soundEngineInterface) return;
+
+    LatiteSoundScope scope;
+    soundEngineInterface->playUI(sound, volume, pitch);
 }
 
 bool util::IsPlayingLatiteSound() noexcept {
@@ -693,6 +694,24 @@ void util::KeepInBounds(d2d::Rect& targ, d2d::Rect const& bounds) {
         Vec2 modPos = targ.getPos();
         targ.setPos({ modPos.x, bounds.bottom - targ.getHeight() });
     }
+}
+
+bool util::IsRunningUnderWine() {
+    static const bool underWine = [] {
+        if (const auto ntdll = GetModuleHandleW(L"ntdll.dll"); ntdll && GetProcAddress(ntdll, "wine_get_version")) {
+            return true;
+        }
+
+        // fallback: some wine builds can hide their ntdll exports,
+        // but every wineprefix SHOULD have this key hopefully
+        HKEY key = nullptr;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Wine", 0, KEY_READ, &key) == ERROR_SUCCESS) {
+            RegCloseKey(key);
+            return true;
+        }
+        return false;
+    }();
+    return underWine;
 }
 
 std::string util::GetProcessorInfo() {
