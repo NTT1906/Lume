@@ -71,13 +71,24 @@ namespace {
 RedstoneStrength::RedstoneStrength()
     : Module("RedstoneStrength", L"Redstone Strength",
              L"Displays signal strength (0-15) on nearby redstone dust.", GAME) {
+    displayMode.addEntry({ mode_billboard, L"Billboard", L"Float upright facing the camera." });
+    displayMode.addEntry({ mode_flat, L"Flat", L"Render flat on top of the redstone dust." });
+    addEnumSetting("displayMode", L"Display Mode", L"How signal numbers are oriented.", displayMode);
+
+    renderType.addEntry({ render_solid, L"Solid", L"Depth-tested opaque rendering (selection_box)." });
+    renderType.addEntry({ render_alphablend, L"Alpha Blend", L"Depth-tested alpha-blended rendering (selection_overlay)." });
+    renderType.addEntry({ render_transparent, L"Render Through", L"Render through blocks (ui_fill_color)." });
+    addEnumSetting("renderType", L"Render Type", L"Material used to render signal numbers.", renderType);
+
     addSliderSetting("range", L"Range", L"Scan radius in blocks.", range, IntValue(4), IntValue(24), IntValue(1));
     addSliderSetting("textSize", L"Size", L"Size of the 3D signal number.", textSize, FloatValue(0.15f),
                      FloatValue(0.8f), FloatValue(0.05f));
+    addSetting("faceCamera", L"Face Player", L"Rotate numbers toward the camera (off = block-aligned).", faceCamera);
     addSetting("showZero", L"Show 0", L"Show unpowered redstone dust (0).", showZero);
-    addSetting("colorByStrength", L"Color by Strength", L"Tint numbers based on signal strength.", colorByStrength);
-    addSetting("transparent", L"Transparent", L"Render numbers through blocks.", transparent);
-    addSetting("textColor", L"Text Color", L"Color used when Color by Strength is off.", textColor);
+    addSetting("zeroColor", L"Zero Power Color", L"Color used for unpowered redstone dust (0).", zeroColor);
+    addSetting("colorByStrength", L"Color by Strength", L"Tint powered numbers (1-15) based on signal strength.",
+               colorByStrength);
+    addSetting("textColor", L"Text Color", L"Color used for 1-15 when Color by Strength is off.", textColor);
 
     listen<PreRenderLevelEvent>(static_cast<EventListenerFunc>(&RedstoneStrength::onRender3d));
 }
@@ -122,15 +133,17 @@ void RedstoneStrength::onRender3d(Event& evG) {
                     int dy = y - cy;
                     if (dx * dx + dy * dy + dz * dz > r2) continue;
 
-                    SDK::Block* block = region->getBlock(x, y, z);
+                    SDK::Block* block = region->getBlock(BlockPos { x, y, z });
                     if (!block) continue;
 
-                    if (cachedWireType && block->getBlockType() != cachedWireType) continue;
+                    auto* type = block->getBlockType();
+                    if (!type) continue;
+                    if (cachedWireType && type != cachedWireType) continue;
 
                     int signal = 0;
                     if (!block->getRedstoneSignal(signal)) continue;
 
-                    if (!cachedWireType) cachedWireType = block->getBlockType();
+                    if (!cachedWireType) cachedWireType = type;
                     if (!includeZero && signal == 0) continue;
 
                     wires.push_back({ { x, y, z }, std::clamp(signal, 0, 15) });
@@ -144,7 +157,10 @@ void RedstoneStrength::onRender3d(Event& evG) {
     Vec3 const& origin = renderer->getLevelRendererPlayer()->getOrigin();
     float height = std::get<FloatValue>(textSize).value;
     float pixel = height / 5.f;
+    bool flatMode = displayMode.getSelectedKey() == mode_flat;
+    bool rotateToCamera = std::get<BoolValue>(faceCamera);
     bool dynamicColor = std::get<BoolValue>(colorByStrength);
+    d2d::Color zeroCol = std::get<ColorValue>(zeroColor).getMainColor();
     d2d::Color fixedCol = std::get<ColorValue>(textColor).getMainColor();
 
     auto* tess = screenContext->tess;
@@ -153,40 +169,73 @@ void RedstoneStrength::onRender3d(Event& evG) {
     tess->begin(SDK::Primitive::Quad, static_cast<int>(wires.size() * 240));
 
     for (auto const& wire : wires) {
+        float yOffset = flatMode ? 0.03f : 0.35f;
         Vec3 center {
             static_cast<float>(wire.pos.x) + 0.5f - origin.x,
-            static_cast<float>(wire.pos.y) + 0.35f - origin.y,
+            static_cast<float>(wire.pos.y) + yOffset - origin.y,
             static_cast<float>(wire.pos.z) + 0.5f - origin.z,
         };
 
-        // Billboard horizontal right vector facing the camera; keep text upright.
-        Vec3 right = crossVec3({ 0.f, 1.f, 0.f }, center);
-        float rightLen = right.magnitude();
-        if (rightLen <= 0.0001f) {
-            right = { 1.f, 0.f, 0.f };
-        } else {
-            right = right * (1.f / rightLen);
+        Vec3 right { 1.f, 0.f, 0.f };
+        if (rotateToCamera) {
+            // forward x up points to the camera's right so digits read left-to-right.
+            Vec3 camRight = crossVec3(center, { 0.f, 1.f, 0.f });
+            float rightLen = camRight.magnitude();
+            if (rightLen > 0.0001f) {
+                right = camRight * (1.f / rightLen);
+            }
         }
 
         Vec3 rightStep = right * pixel;
+        Vec3 upDir { 0.f, 1.f, 0.f };
         Vec3 downStep { 0.f, -pixel, 0.f };
 
-        tess->color(dynamicColor ? signalColor(wire.signal) : fixedCol);
+        if (flatMode) {
+            if (rotateToCamera) {
+                // Lie flat on XZ plane: top of digit points away from camera, bottom toward camera.
+                Vec3 forwardXZ { center.x, 0.f, center.z };
+                float fwdLen = forwardXZ.magnitude();
+                if (fwdLen <= 0.0001f) {
+                    forwardXZ = { 0.f, 0.f, -1.f };
+                } else {
+                    forwardXZ = forwardXZ * (1.f / fwdLen);
+                }
+                upDir = forwardXZ;
+                downStep = forwardXZ * (-pixel);
+            } else {
+                // Block/pixel-aligned on XZ plane: +X right, +Z down (north = up).
+                upDir = { 0.f, 0.f, -1.f };
+                downStep = { 0.f, 0.f, pixel };
+            }
+        }
+
+        d2d::Color col =
+            (wire.signal <= 0) ? zeroCol : (dynamicColor ? signalColor(wire.signal) : fixedCol);
+        tess->color(col);
 
         if (wire.signal >= 10) {
             float totalWidth = 7.f * pixel;
-            Vec3 topLeft = center - right * (totalWidth * 0.5f) + Vec3 { 0.f, height * 0.5f, 0.f };
+            Vec3 topLeft = center - right * (totalWidth * 0.5f) + upDir * (height * 0.5f);
             emitDigit(tess, wire.signal / 10, topLeft, rightStep, downStep);
             emitDigit(tess, wire.signal % 10, topLeft + rightStep * 4.f, rightStep, downStep);
         } else {
             float totalWidth = 3.f * pixel;
-            Vec3 topLeft = center - right * (totalWidth * 0.5f) + Vec3 { 0.f, height * 0.5f, 0.f };
+            Vec3 topLeft = center - right * (totalWidth * 0.5f) + upDir * (height * 0.5f);
             emitDigit(tess, wire.signal, topLeft, rightStep, downStep);
         }
     }
 
-    SDK::MeshHelpers::renderMeshImmediately(
-        screenContext, tess,
-        std::get<BoolValue>(transparent) ? SDK::MaterialPtr::getSelectionOverlayMaterial()
-                                         : SDK::MaterialPtr::getSelectionBoxMaterial());
+    SDK::MaterialPtr* material = SDK::MaterialPtr::getSelectionBoxMaterial();
+    switch (renderType.getSelectedKey()) {
+    case render_alphablend:
+        material = SDK::MaterialPtr::getSelectionOverlayMaterial();
+        break;
+    case render_transparent:
+        material = SDK::MaterialPtr::getUIColor();
+        break;
+    default:
+        break;
+    }
+
+    SDK::MeshHelpers::renderMeshImmediately(screenContext, tess, material);
 }
