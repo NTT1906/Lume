@@ -115,7 +115,7 @@ JsValueRef D2DScriptingObject::drawRectCallback(JsValueRef callee, bool isConstr
 
     auto rect = JsRect::ToRect(arguments[1]);
     auto color = JsColor::ToColor(arguments[2]);
-    auto thickness = static_cast<float>(Chakra::GetNumber(arguments[2]));
+    auto thickness = static_cast<float>(Chakra::GetNumber(arguments[3]));
 
     auto thi = reinterpret_cast<D2DScriptingObject*>(callbackState);
     if (thi->usingMinecraftRend() && thi->cachedCtx) {
