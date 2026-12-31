@@ -1,31 +1,70 @@
 #include "pch.h"
 #include "RedstoneStrength.h"
-#include "client/Latite.h"
-#include "client/event/events/RenderLayerEvent.h"
-#include "client/event/events/TickEvent.h"
+#include "client/event/events/PreRenderLevelEvent.h"
 #include "mc/common/client/game/ClientInstance.h"
-#include "mc/common/client/gui/controls/UIControl.h"
-#include "mc/common/client/gui/controls/VisualTree.h"
 #include "mc/common/client/player/LocalPlayer.h"
+#include "mc/common/client/renderer/MaterialPtr.h"
+#include "mc/common/client/renderer/MeshUtils.h"
+#include "mc/common/client/renderer/Tessellator.h"
+#include "mc/common/client/renderer/game/LevelRenderer.h"
 #include "mc/common/world/level/BlockSource.h"
 #include "mc/common/world/level/block/Block.h"
-#include "util/DrawContext.h"
-#include "util/WorldToScreen.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 
 namespace {
-    const std::array<std::wstring, 16> kSignalLabels = {
-        L"0", L"1", L"2",  L"3",  L"4",  L"5",  L"6",  L"7",
-        L"8", L"9", L"10", L"11", L"12", L"13", L"14", L"15",
-    };
+    // 3x5 bitmap font for digits '0'..'9' (5 rows, 3 bits per row, MSB = left).
+    constexpr std::array<std::array<uint8_t, 5>, 10> kDigitBitmaps = {{
+        { 0b111, 0b101, 0b101, 0b101, 0b111 }, // 0
+        { 0b010, 0b110, 0b010, 0b010, 0b111 }, // 1
+        { 0b111, 0b001, 0b111, 0b100, 0b111 }, // 2
+        { 0b111, 0b001, 0b111, 0b001, 0b111 }, // 3
+        { 0b101, 0b101, 0b111, 0b001, 0b001 }, // 4
+        { 0b111, 0b100, 0b111, 0b001, 0b111 }, // 5
+        { 0b111, 0b100, 0b111, 0b101, 0b111 }, // 6
+        { 0b111, 0b001, 0b001, 0b001, 0b001 }, // 7
+        { 0b111, 0b101, 0b111, 0b101, 0b111 }, // 8
+        { 0b111, 0b101, 0b111, 0b001, 0b111 }, // 9
+    }};
 
     d2d::Color signalColor(int signal) {
         if (signal <= 0) return d2d::Color(0.55f, 0.55f, 0.55f, 0.9f);
         float t = static_cast<float>(std::clamp(signal, 1, 15) - 1) / 14.f;
-        // Gradient from dark red (1) -> bright red/orange (15)
         return d2d::Color(0.55f + 0.45f * t, 0.1f + 0.55f * t, 0.1f, 1.f);
+    }
+
+    Vec3 crossVec3(Vec3 const& a, Vec3 const& b) {
+        return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+    }
+
+    void emitDoubleSidedQuad(SDK::Tessellator* tess, Vec3 const& p0, Vec3 const& p1, Vec3 const& p2, Vec3 const& p3) {
+        tess->vertex(p0.x, p0.y, p0.z);
+        tess->vertex(p1.x, p1.y, p1.z);
+        tess->vertex(p2.x, p2.y, p2.z);
+        tess->vertex(p3.x, p3.y, p3.z);
+
+        tess->vertex(p3.x, p3.y, p3.z);
+        tess->vertex(p2.x, p2.y, p2.z);
+        tess->vertex(p1.x, p1.y, p1.z);
+        tess->vertex(p0.x, p0.y, p0.z);
+    }
+
+    void emitDigit(SDK::Tessellator* tess, int digit, Vec3 const& topLeft, Vec3 const& rightStep,
+                   Vec3 const& downStep) {
+        auto const& rows = kDigitBitmaps[static_cast<size_t>(digit)];
+        for (int r = 0; r < 5; ++r) {
+            uint8_t rowBits = rows[static_cast<size_t>(r)];
+            for (int c = 0; c < 3; ++c) {
+                if ((rowBits & (1 << (2 - c))) == 0) continue;
+
+                Vec3 p0 = topLeft + rightStep * static_cast<float>(c) + downStep * static_cast<float>(r);
+                Vec3 p1 = p0 + rightStep;
+                Vec3 p2 = p1 + downStep;
+                Vec3 p3 = p0 + downStep;
+                emitDoubleSidedQuad(tess, p0, p1, p2, p3);
+            }
+        }
     }
 }
 
@@ -33,104 +72,121 @@ RedstoneStrength::RedstoneStrength()
     : Module("RedstoneStrength", L"Redstone Strength",
              L"Displays signal strength (0-15) on nearby redstone dust.", GAME) {
     addSliderSetting("range", L"Range", L"Scan radius in blocks.", range, IntValue(4), IntValue(24), IntValue(1));
-    addSliderSetting("textSize", L"Text Size", L"Font size of the signal number.", textSize, FloatValue(10.f),
-                     FloatValue(32.f), FloatValue(1.f));
+    addSliderSetting("textSize", L"Size", L"Size of the 3D signal number.", textSize, FloatValue(0.15f),
+                     FloatValue(0.8f), FloatValue(0.05f));
     addSetting("showZero", L"Show 0", L"Show unpowered redstone dust (0).", showZero);
     addSetting("colorByStrength", L"Color by Strength", L"Tint numbers based on signal strength.", colorByStrength);
+    addSetting("transparent", L"Transparent", L"Render numbers through blocks.", transparent);
     addSetting("textColor", L"Text Color", L"Color used when Color by Strength is off.", textColor);
 
-    listen<TickEvent>(static_cast<EventListenerFunc>(&RedstoneStrength::onTick));
-    listen<RenderLayerEvent>(static_cast<EventListenerFunc>(&RedstoneStrength::onRenderLayer));
+    listen<PreRenderLevelEvent>(static_cast<EventListenerFunc>(&RedstoneStrength::onRender3d));
 }
 
 void RedstoneStrength::onDisable() {
     wires.clear();
+    lastScan = {};
 }
 
-void RedstoneStrength::onTick(Event&) {
-    if (++tickCounter < 2) return;
-    tickCounter = 0;
-
-    wires.clear();
-
+void RedstoneStrength::onRender3d(Event& evG) {
+    auto& event = reinterpret_cast<PreRenderLevelEvent&>(evG);
     auto* client = SDK::ClientInstance::get();
     auto* player = client ? client->getLocalPlayer() : nullptr;
     auto* region = client ? client->getRegion() : nullptr;
-    if (!player || !region) return;
+    auto* screenContext = event.getScreenContext();
+    auto* renderer = event.getLevelRenderer();
+    if (!player || !region || !screenContext || !renderer || !screenContext->tess) return;
 
-    Vec3 const& pos = player->getPos();
-    int cx = static_cast<int>(std::floor(pos.x));
-    int cy = static_cast<int>(std::floor(pos.y));
-    int cz = static_cast<int>(std::floor(pos.z));
+    auto now = std::chrono::steady_clock::now();
+    if (now - lastScan >= std::chrono::milliseconds(100)) {
+        lastScan = now;
+        wires.clear();
 
-    int r = std::clamp(std::get<IntValue>(range).value, 1, 32);
-    int yLow = std::max(-64, cy - r);
-    int yHigh = std::min(319, cy + r);
-    int r2 = r * r;
-    bool includeZero = std::get<BoolValue>(showZero);
+        Vec3 const& pos = player->getPos();
+        int cx = static_cast<int>(std::floor(pos.x));
+        int cy = static_cast<int>(std::floor(pos.y));
+        int cz = static_cast<int>(std::floor(pos.z));
 
-    for (int x = cx - r; x <= cx + r; ++x) {
-        int dx = x - cx;
-        for (int z = cz - r; z <= cz + r; ++z) {
-            int dz = z - cz;
-            if (dx * dx + dz * dz > r2) continue;
+        int r = std::clamp(std::get<IntValue>(range).value, 1, 32);
+        int yLow = std::max(-64, cy - r);
+        int yHigh = std::min(319, cy + r);
+        int r2 = r * r;
+        bool includeZero = std::get<BoolValue>(showZero);
 
-            for (int y = yLow; y <= yHigh; ++y) {
-                int dy = y - cy;
-                if (dx * dx + dy * dy + dz * dz > r2) continue;
+        for (int x = cx - r; x <= cx + r; ++x) {
+            int dx = x - cx;
+            for (int z = cz - r; z <= cz + r; ++z) {
+                int dz = z - cz;
+                if (dx * dx + dz * dz > r2) continue;
 
-                SDK::Block* block = region->getBlock(x, y, z);
-                if (!block) continue;
+                for (int y = yLow; y <= yHigh; ++y) {
+                    int dy = y - cy;
+                    if (dx * dx + dy * dy + dz * dz > r2) continue;
 
-                if (cachedWireType && block->getBlockType() != cachedWireType) continue;
+                    SDK::Block* block = region->getBlock(x, y, z);
+                    if (!block) continue;
 
-                int signal = 0;
-                if (!block->getRedstoneSignal(signal)) continue;
+                    if (cachedWireType && block->getBlockType() != cachedWireType) continue;
 
-                if (!cachedWireType) cachedWireType = block->getBlockType();
-                if (!includeZero && signal == 0) continue;
+                    int signal = 0;
+                    if (!block->getRedstoneSignal(signal)) continue;
 
-                wires.push_back({ { x, y, z }, std::clamp(signal, 0, 15) });
+                    if (!cachedWireType) cachedWireType = block->getBlockType();
+                    if (!includeZero && signal == 0) continue;
+
+                    wires.push_back({ { x, y, z }, std::clamp(signal, 0, 15) });
+                }
             }
         }
     }
-}
 
-void RedstoneStrength::onRenderLayer(Event& evG) {
     if (wires.empty()) return;
 
-    auto& ev = reinterpret_cast<RenderLayerEvent&>(evG);
-    if (!SDK::ClientInstance::get()->getLocalPlayer()) return;
-    if (ev.getScreenView()->visualTree->rootControl->name != "hud_screen") return;
-
-    MCDrawUtil dc { ev.getUIRenderContext(), Latite::get().getFont() };
-    float size = std::get<FloatValue>(textSize).value;
+    Vec3 const& origin = renderer->getLevelRendererPlayer()->getOrigin();
+    float height = std::get<FloatValue>(textSize).value;
+    float pixel = height / 5.f;
     bool dynamicColor = std::get<BoolValue>(colorByStrength);
     d2d::Color fixedCol = std::get<ColorValue>(textColor).getMainColor();
 
-    constexpr float kHalfBox = 24.f;
+    auto* tess = screenContext->tess;
+    *screenContext->shaderColor = { 1.f, 1.f, 1.f, 1.f };
+    // Max 2 digits * 15 pixels * 8 vertices = 240 vertices per wire.
+    tess->begin(SDK::Primitive::Quad, static_cast<int>(wires.size() * 240));
+
     for (auto const& wire : wires) {
-        Vec3 worldPos {
-            static_cast<float>(wire.pos.x) + 0.5f,
-            static_cast<float>(wire.pos.y) + 0.15f,
-            static_cast<float>(wire.pos.z) + 0.5f,
+        Vec3 center {
+            static_cast<float>(wire.pos.x) + 0.5f - origin.x,
+            static_cast<float>(wire.pos.y) + 0.35f - origin.y,
+            static_cast<float>(wire.pos.z) + 0.5f - origin.z,
         };
 
-        auto screenPos = WorldToScreen::convert(worldPos);
-        if (!screenPos) continue;
+        // Billboard horizontal right vector facing the camera; keep text upright.
+        Vec3 right = crossVec3({ 0.f, 1.f, 0.f }, center);
+        float rightLen = right.magnitude();
+        if (rightLen <= 0.0001f) {
+            right = { 1.f, 0.f, 0.f };
+        } else {
+            right = right * (1.f / rightLen);
+        }
 
-        d2d::Rect rect {
-            screenPos->x - kHalfBox,
-            screenPos->y - kHalfBox,
-            screenPos->x + kHalfBox,
-            screenPos->y + kHalfBox,
-        };
+        Vec3 rightStep = right * pixel;
+        Vec3 downStep { 0.f, -pixel, 0.f };
 
-        d2d::Color col = dynamicColor ? signalColor(wire.signal) : fixedCol;
-        dc.drawText(rect, kSignalLabels[static_cast<size_t>(wire.signal)], col,
-                    Renderer::FontSelection::PrimaryRegular, size, DWRITE_TEXT_ALIGNMENT_CENTER,
-                    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
+        tess->color(dynamicColor ? signalColor(wire.signal) : fixedCol);
+
+        if (wire.signal >= 10) {
+            float totalWidth = 7.f * pixel;
+            Vec3 topLeft = center - right * (totalWidth * 0.5f) + Vec3 { 0.f, height * 0.5f, 0.f };
+            emitDigit(tess, wire.signal / 10, topLeft, rightStep, downStep);
+            emitDigit(tess, wire.signal % 10, topLeft + rightStep * 4.f, rightStep, downStep);
+        } else {
+            float totalWidth = 3.f * pixel;
+            Vec3 topLeft = center - right * (totalWidth * 0.5f) + Vec3 { 0.f, height * 0.5f, 0.f };
+            emitDigit(tess, wire.signal, topLeft, rightStep, downStep);
+        }
     }
 
-    dc.flush(true, false);
+    SDK::MeshHelpers::renderMeshImmediately(
+        screenContext, tess,
+        std::get<BoolValue>(transparent) ? SDK::MaterialPtr::getSelectionOverlayMaterial()
+                                         : SDK::MaterialPtr::getSelectionBoxMaterial());
 }
