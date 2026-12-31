@@ -88,5 +88,7 @@ public:
     std::unordered_map<std::wstring, std::vector<std::tuple<int, JsValueRef, JsContextRef>>> eventListeners;
 
 private:
+    JsPropertyIdRef getCachedPropertyId(JsContextRef ctx, std::wstring const& name);
+    std::unordered_map<JsContextRef, std::unordered_map<std::wstring, JsPropertyIdRef>> propertyIdCache;
     std::map<std::string, std::shared_ptr<JsPlugin>> items;
 };

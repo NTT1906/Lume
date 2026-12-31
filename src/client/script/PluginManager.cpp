@@ -390,7 +390,9 @@ void PluginManager::unloadScript(std::shared_ptr<JsPlugin> ptr) {
                 });
 
                 if (removeIt != scr.end()) {
-                    Chakra::SetContext(std::get<2>(*it));
+                    JsContextRef ctx = std::get<2>(*it);
+                    propertyIdCache.erase(ctx);
+                    Chakra::SetContext(ctx);
                     unsigned int refCount;
                     JS::JsRelease(std::get<1>(*it), &refCount);
                     ev.second.erase(it);
@@ -438,6 +440,18 @@ void PluginManager::uninitialize() {
     for (auto& script : this->items | std::views::values) {
         popScript(script);
     }
+    propertyIdCache.clear();
+}
+
+JsPropertyIdRef PluginManager::getCachedPropertyId(JsContextRef ctx, std::wstring const& name) {
+    auto& ctxCache = propertyIdCache[ctx];
+    if (auto it = ctxCache.find(name); it != ctxCache.end()) {
+        return it->second;
+    }
+    JsPropertyIdRef idRef = JS_INVALID_REFERENCE;
+    JS::JsGetPropertyIdFromName(name.c_str(), &idRef);
+    ctxCache.emplace(name, idRef);
+    return idRef;
 }
 
 bool PluginManager::dispatchEvent(Event& ev) {
@@ -453,7 +467,8 @@ bool PluginManager::dispatchEvent(Event& ev) {
             const bool hasEventObj = !ev.values.empty();
 
             for (auto& l : lis.second) {
-                Chakra::SetContext(std::get<2>(l));
+                JsContextRef ctx = std::get<2>(l);
+                Chakra::SetContext(ctx);
                 JsValueRef params[2] = {};
                 JS::JsGetUndefinedValue(&params[0]);
 
@@ -462,8 +477,6 @@ bool PluginManager::dispatchEvent(Event& ev) {
                     JS::JsAddRef(params[1], nullptr);
 
                     for (auto& val : ev.values) {
-                        JsPropertyIdRef idRef;
-
                         JsValueRef ref = JS_INVALID_REFERENCE;
                         switch (val.val.index()) {
                         case Event::Value::Bool: {
@@ -485,7 +498,7 @@ bool PluginManager::dispatchEvent(Event& ev) {
                             throw std::runtime_error("unknown value");
                             break;
                         }
-                        JS::JsGetPropertyIdFromName(val.name.c_str(), &idRef);
+                        JsPropertyIdRef idRef = getCachedPropertyId(ctx, val.name);
                         JS::JsSetProperty(params[1], idRef, ref, true);
                         Chakra::Release(ref);
                     }
@@ -499,7 +512,12 @@ bool PluginManager::dispatchEvent(Event& ev) {
                 // int refc = Chakra::GetRefCount(params[1]);
                 handleErrors(Chakra::CallFunction(std::get<1>(l), params, 2, &ret));
 
-                bool cancelled = ev.isCancellable && Chakra::GetBoolProperty(params[1], L"cancel");
+                bool cancelled = false;
+                if (ev.isCancellable) {
+                    JsValueRef cancelVal = JS_INVALID_REFERENCE;
+                    JS::JsGetProperty(params[1], getCachedPropertyId(ctx, L"cancel"), &cancelVal);
+                    cancelled = Chakra::GetBool(cancelVal);
+                }
 
                 Chakra::Release(ret);
                 if (hasEventObj) {
