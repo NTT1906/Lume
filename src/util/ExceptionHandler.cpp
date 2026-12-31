@@ -596,12 +596,16 @@ void DebugExceptionHandler::Uninstall() {
 
     CriticalSectionGuard symbolGuard(EnterSymbolLock, LeaveSymbolLock);
     if (symbolsInitialized) {
+        HANDLE process = GetCurrentProcess();
         if (auto module = GetLatiteModule()) {
-            HANDLE process = GetCurrentProcess();
             auto baseAddress = reinterpret_cast<DWORD64>(module);
             if (SymGetModuleBase64(process, baseAddress) != 0) {
                 SymUnloadModule64(process, baseAddress);
             }
+        }
+        if (ownsSymbolHandler) {
+            SymCleanup(process);
+            ownsSymbolHandler = false;
         }
         symbolsInitialized = false;
     }
