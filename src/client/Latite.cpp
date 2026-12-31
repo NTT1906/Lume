@@ -79,7 +79,11 @@ namespace {
     };
 
     DWORD WINAPI ejectThread(LPVOID module) {
+        // Wait for any in-flight hooks on other threads to finish before uninitializing MinHook
+        // and calling FreeLibraryAndExitThread, avoiding sleep/I/O under the OS loader lock.
         std::this_thread::sleep_for(250ms);
+        MH_Uninitialize();
+        LatiteTemp::cleanup();
         FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
     }
 
@@ -353,14 +357,12 @@ BOOL WINAPI DllMainImpl(HINSTANCE hinstDLL, // handle to DLL module
             return TRUE;
         }
 
-        // Remove singletons
+        const bool ejectedGracefully = Latite::get().isEjectReadyForRenderThread();
 
-        Latite::getHooks().disable();
-
-        // Wait for all running hooks accross different threads to stop executing
-        std::this_thread::sleep_for(200ms);
-
-        if (!Latite::get().isEjectReadyForRenderThread()) {
+        if (!ejectedGracefully) {
+            Latite::getHooks().disable();
+            // Wait for all running hooks across different threads to stop executing
+            std::this_thread::sleep_for(200ms);
             Latite::getConfigManager().saveCurrentConfig();
         }
 
@@ -377,9 +379,11 @@ BOOL WINAPI DllMainImpl(HINSTANCE hinstDLL, // handle to DLL module
         Latite::getPluginManager().~PluginManager();
         Latite::getNotifications().~Notifications();
         Latite::get().~Latite();
-        LatiteTemp::cleanup();
 
-        MH_Uninitialize();
+        if (!ejectedGracefully) {
+            LatiteTemp::cleanup();
+            MH_Uninitialize();
+        }
 
         hasInjected = false;
         Logger::Info("Lume Client detached.");
