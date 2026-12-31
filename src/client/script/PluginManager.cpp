@@ -443,6 +443,13 @@ void PluginManager::uninitialize() {
 bool PluginManager::dispatchEvent(Event& ev) {
     for (auto& lis : eventListeners) {
         if (lis.first == ev.type) {
+            if (ev.isCancellable && !lis.second.empty()) {
+                Event::Value val {};
+                val.val = false;
+                val.name = L"cancel";
+                ev.values.push_back(val);
+            }
+
             for (auto& l : lis.second) {
                 Chakra::SetContext(std::get<2>(l));
                 JsValueRef params[2] = {};
@@ -450,13 +457,6 @@ bool PluginManager::dispatchEvent(Event& ev) {
                 JS::JsGetUndefinedValue(params);
                 JS::JsCreateObject(&params[1]);
                 JS::JsAddRef(params[1], nullptr);
-
-                if (ev.isCancellable) {
-                    Event::Value val {};
-                    val.val = false;
-                    val.name = L"cancel";
-                    ev.values.push_back(val);
-                }
 
                 for (auto& val : ev.values) {
                     JsPropertyIdRef idRef;
@@ -486,20 +486,19 @@ bool PluginManager::dispatchEvent(Event& ev) {
                     JS::JsSetProperty(params[1], idRef, ref, true);
                     Chakra::Release(ref);
                 }
-                JsValueRef ret;
+                JsValueRef ret = JS_INVALID_REFERENCE;
 
                 // int refc1 = Chakra::GetRefCount(l.first);
                 // int refc = Chakra::GetRefCount(params[1]);
                 handleErrors(Chakra::CallFunction(std::get<1>(l), params, 2, &ret));
 
-                if (ev.isCancellable) {
-                    auto b = Chakra::GetBoolProperty(params[1], L"cancel");
-                    if (b) return true;
-                }
+                bool cancelled = ev.isCancellable && Chakra::GetBoolProperty(params[1], L"cancel");
 
                 Chakra::Release(ret);
                 Chakra::Release(params[1]);
                 // Chakra::Release(params[0]);
+
+                if (cancelled) return true;
             }
             break;
         }
