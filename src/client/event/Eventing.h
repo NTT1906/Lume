@@ -1,6 +1,7 @@
 #pragma once
 #include "client/event/Event.h"
 #include "client/event/Listener.h"
+#include <array>
 #include <bit>
 #include <concepts>
 #include <cstddef>
@@ -23,18 +24,33 @@ public:
         requires std::derived_from<std::remove_reference_t<T>, Event>
     {
         using EventType = std::remove_reference_t<T>;
-        std::vector<Registration> snapshot;
+        constexpr size_t kInlineCapacity = 16;
+        std::array<Registration, kInlineCapacity> inlineSnapshot;
+        size_t inlineCount = 0;
+        std::vector<Registration> heapSnapshot;
 
         {
             std::shared_lock lock { mutex };
-            for (auto const& registration : listeners) {
-                if (registration.hash == EventType::hash) {
-                    snapshot.push_back(registration);
+            auto bucketIt = listenersByHash.find(EventType::hash);
+            if (bucketIt == listenersByHash.end() || bucketIt->second.empty()) {
+                return false;
+            }
+
+            auto const& bucket = bucketIt->second;
+            if (bucket.size() <= kInlineCapacity) {
+                for (auto const& registration : bucket) {
+                    inlineSnapshot[inlineCount++] = registration;
                 }
+            } else {
+                heapSnapshot = bucket;
             }
         }
 
-        for (auto const& registration : snapshot) {
+        Registration const* snapshotData = heapSnapshot.empty() ? inlineSnapshot.data() : heapSnapshot.data();
+        size_t const snapshotSize = heapSnapshot.empty() ? inlineCount : heapSnapshot.size();
+
+        for (size_t i = 0; i < snapshotSize; ++i) {
+            auto const& registration = snapshotData[i];
             auto const& state = registration.state;
             std::lock_guard invocationLock { state->invocationMutex };
 
@@ -101,9 +117,11 @@ public:
 
             state = std::move(stateIt->second);
             listenerStates.erase(stateIt);
-            std::erase_if(listeners, [&](Registration const& registration) {
-                return registration.state == state;
-            });
+            for (auto& [hash, bucket] : listenersByHash) {
+                std::erase_if(bucket, [&](Registration const& registration) {
+                    return registration.state == state;
+                });
+            }
         }
 
         std::lock_guard invocationLock { state->invocationMutex };
@@ -125,9 +143,9 @@ private:
     };
 
     struct Registration {
-        uint32_t hash;
-        EventListener callback;
-        std::shared_ptr<ListenerState> state;
+        uint32_t hash = 0;
+        EventListener callback { nullptr, nullptr, false, 0 };
+        std::shared_ptr<ListenerState> state {};
     };
 
     void addListener(uint32_t hash, EventListener callback) {
@@ -141,13 +159,14 @@ private:
             stateIt->second = std::make_shared<ListenerState>(callback.listener);
         }
 
-        listeners.push_back({ hash, callback, stateIt->second });
-        std::stable_sort(listeners.begin(), listeners.end(), [](Registration const& left, Registration const& right) {
+        auto& bucket = listenersByHash[hash];
+        bucket.push_back({ hash, callback, stateIt->second });
+        std::stable_sort(bucket.begin(), bucket.end(), [](Registration const& left, Registration const& right) {
             return left.callback.priority > right.callback.priority;
         });
     }
 
     std::shared_mutex mutex;
-    std::vector<Registration> listeners;
+    std::unordered_map<uint32_t, std::vector<Registration>> listenersByHash;
     std::unordered_map<Listener*, std::shared_ptr<ListenerState>> listenerStates;
 };
