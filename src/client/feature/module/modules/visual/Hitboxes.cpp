@@ -23,74 +23,105 @@ Hitboxes::Hitboxes()
     Eventing::get().listen<RenderLevelEvent, &Hitboxes::onRenderLevel>(this);
 }
 
+namespace {
+    void appendQuadLines(std::vector<MCDrawUtil3D::Line>& out, Vec3 const& a, Vec3 const& b, Vec3 const& c,
+                         Vec3 const& d, d2d::Color const& col) {
+        out.push_back({ a, b, col });
+        out.push_back({ b, c, col });
+        out.push_back({ c, d, col });
+        out.push_back({ d, a, col });
+    }
+
+    void appendBoxLines(std::vector<MCDrawUtil3D::Line>& out, AABB const& box, d2d::Color const& col) {
+        Vec3 const& lo = box.lower;
+        Vec3 const& hi = box.higher;
+
+        // Bottom face
+        appendQuadLines(out, { lo.x, lo.y, lo.z }, { hi.x, lo.y, lo.z }, { hi.x, lo.y, hi.z }, { lo.x, lo.y, hi.z },
+                        col);
+        // Top face
+        appendQuadLines(out, { lo.x, hi.y, lo.z }, { hi.x, hi.y, lo.z }, { hi.x, hi.y, hi.z }, { lo.x, hi.y, hi.z },
+                        col);
+        // Vertical edges
+        out.push_back({ { lo.x, lo.y, lo.z }, { lo.x, hi.y, lo.z }, col });
+        out.push_back({ { hi.x, lo.y, lo.z }, { hi.x, hi.y, lo.z }, col });
+        out.push_back({ { hi.x, lo.y, hi.z }, { hi.x, hi.y, hi.z }, col });
+        out.push_back({ { lo.x, lo.y, hi.z }, { lo.x, hi.y, hi.z }, col });
+    }
+}
+
 void Hitboxes::onRenderLevel(RenderLevelEvent& event) {
-    auto material = std::get<BoolValue>(transparent) ? SDK::MaterialPtr::getSelectionOverlayMaterial()
-                                                     : SDK::MaterialPtr::getSelectionBoxMaterial();
+    auto* client = SDK::ClientInstance::get();
+    auto* level = client->minecraft->getLevel();
+    if (!level) return;
 
-    auto dc = MCDrawUtil3D(SDK::ClientInstance::get()->levelRenderer, SDK::ScreenContext::instance3d, material);
-
-    auto lp = SDK::ClientInstance::get()->getLocalPlayer();
-    auto level = SDK::ClientInstance::get()->minecraft->getLevel();
+    auto* lp = client->getLocalPlayer();
     auto* connectionInfo = SDK::RemoteConnectorComposite::getConnectionInfo();
+    bool hasServerIp = connectionInfo && !connectionInfo->hostIpAddress.empty();
+    float alpha = client->minecraft->timer->alpha;
 
-    if (level == nullptr) return;
+    bool showItems = std::get<BoolValue>(items);
+    bool doShowLine = std::get<BoolValue>(showLine);
+    bool doShowEyeLine = std::get<BoolValue>(showEyeLine);
+    auto boxCol = std::get<ColorValue>(boxColor).getMainColor();
+    auto lineCol = std::get<ColorValue>(lineColor).getMainColor();
+    auto eyeCol = std::get<ColorValue>(eyeColor).getMainColor();
+
+    lines.clear();
 
     for (const auto entt : level->getRuntimeActorList()) {
         if (entt->isInvisible()) continue;
         if (entt == lp) continue;
-        if (!std::get<BoolValue>(items) && entt->getEntityTypeID() == 64) continue;
+        if (!showItems && entt->getEntityTypeID() == 64) continue;
 
+        Vec3 const& posOld = entt->getPosOld();
+        Vec3 const& pos = entt->getPos();
         Vec3 newPos = {
-            std::lerp(entt->getPosOld().x, entt->getPos().x, SDK::ClientInstance::get()->minecraft->timer->alpha),
-            std::lerp(entt->getPosOld().y, entt->getPos().y, SDK::ClientInstance::get()->minecraft->timer->alpha),
-            std::lerp(entt->getPosOld().z, entt->getPos().z, SDK::ClientInstance::get()->minecraft->timer->alpha)
+            std::lerp(posOld.x, pos.x, alpha),
+            std::lerp(posOld.y, pos.y, alpha),
+            std::lerp(posOld.z, pos.z, alpha),
         };
 
         AABB bb = entt->getBoundingBox();
-        float eyeOffset = entt->getPos().y - bb.lower.y;
-        Vec3 rebasePos =
-            newPos.operator-({ 0.f, eyeOffset, 0.f }).operator+({ 0.f, (bb.higher.y - bb.lower.y) / 2.f, 0.f });
+        float eyeOffset = pos.y - bb.lower.y;
+        Vec3 rebasePos = newPos - Vec3 { 0.f, eyeOffset, 0.f } + Vec3 { 0.f, (bb.higher.y - bb.lower.y) * 0.5f, 0.f };
         bb.rebase(rebasePos);
 
-        bool willShowLine = std::get<BoolValue>(showLine) && (!entt->isPlayer() || !connectionInfo ||
-                                                              connectionInfo->hostIpAddress.empty() || entt == lp);
+        appendBoxLines(lines, bb, boxCol);
 
-        auto boxCol = std::get<ColorValue>(boxColor).getMainColor();
-        auto lineCol = std::get<ColorValue>(lineColor).getMainColor();
-        auto eyeCol = std::get<ColorValue>(eyeColor).getMainColor();
-
-        dc.drawBox(bb, boxCol);
         float eyePos = newPos.y;
         float eyeLine = eyePos;
-        bool customEyeLine = false;
-
-        if (customEyeLine = LatiteMath::aequals(bb.lower.y, eyePos)) {
+        bool customEyeLine = LatiteMath::aequals(bb.lower.y, eyePos);
+        if (customEyeLine) {
             eyeLine = bb.lower.y + (bb.higher.y - bb.lower.y) * 0.85f;
         }
 
-        if (std::get<BoolValue>(showEyeLine)) {
-            dc.drawQuad(Vec3(bb.lower.x, eyeLine, bb.lower.z), Vec3(bb.higher.x, eyeLine, bb.lower.z),
-                        Vec3(bb.higher.x, eyeLine, bb.higher.z), Vec3(bb.lower.x, eyeLine, bb.higher.z), eyeCol);
+        if (doShowEyeLine) {
+            appendQuadLines(lines, { bb.lower.x, eyeLine, bb.lower.z }, { bb.higher.x, eyeLine, bb.lower.z },
+                            { bb.higher.x, eyeLine, bb.higher.z }, { bb.lower.x, eyeLine, bb.higher.z }, eyeCol);
         }
 
-        if (willShowLine) {
-            float calcYaw = (entt->getRot().y + 90) * (pi_f / 180);
-            float calcPitch = entt->getRot().x * -(pi_f / 180);
-            float mod = 1.f;
+        if (doShowLine && (!entt->isPlayer() || !hasServerIp || entt == lp)) {
+            float calcYaw = (entt->getRot().y + 90.f) * (pi_f / 180.f);
+            float calcPitch = entt->getRot().x * -(pi_f / 180.f);
 
-            Vec3 offset;
-            offset.x = cos(calcYaw) * cos(calcPitch) * mod;
-            offset.y = sin(calcPitch) * mod;
-            offset.z = sin(calcYaw) * cos(calcPitch) * mod;
+            Vec3 offset {
+                cos(calcYaw) * cos(calcPitch),
+                sin(calcPitch),
+                sin(calcYaw) * cos(calcPitch),
+            };
 
             Vec3 begin = newPos;
             begin.y = customEyeLine ? eyeLine : eyePos;
-            Vec3 end = begin + offset;
-
-            BlockPos bp { static_cast<int>((end.x)), static_cast<int>((end.y)), static_cast<int>((end.z)) };
-
-            dc.drawLine(begin, end, lineCol);
+            lines.push_back({ begin, begin + offset, lineCol });
         }
+    }
+
+    if (!lines.empty()) {
+        auto material = std::get<BoolValue>(transparent) ? SDK::MaterialPtr::getSelectionOverlayMaterial()
+                                                         : SDK::MaterialPtr::getSelectionBoxMaterial();
+        auto dc = MCDrawUtil3D(client->levelRenderer, SDK::ScreenContext::instance3d, material);
+        dc.drawLines(lines);
         dc.flush();
     }
 }

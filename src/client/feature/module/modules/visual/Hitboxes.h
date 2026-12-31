@@ -1,5 +1,6 @@
 #pragma once
 #include "../../Module.h"
+#include "util/DrawUtil3D.h"
 
 class Hitboxes : public Module {
 public:
@@ -26,4 +27,6 @@ private:
 
     ValueType localPlayer = BoolValue(true);
     ValueType items = BoolValue(true);
+
+    std::vector<MCDrawUtil3D::Line> lines;
 };
