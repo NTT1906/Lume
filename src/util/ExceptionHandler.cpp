@@ -595,8 +595,16 @@ void DebugExceptionHandler::Uninstall() {
     }
 
     CriticalSectionGuard symbolGuard(EnterSymbolLock, LeaveSymbolLock);
-    // DbgHelp is process-global. Leave any initialized session alive rather
-    // than tearing it down under another component in the host process.
+    if (symbolsInitialized) {
+        if (auto module = GetLatiteModule()) {
+            HANDLE process = GetCurrentProcess();
+            auto baseAddress = reinterpret_cast<DWORD64>(module);
+            if (SymGetModuleBase64(process, baseAddress) != 0) {
+                SymUnloadModule64(process, baseAddress);
+            }
+        }
+        symbolsInitialized = false;
+    }
 }
 
 bool DebugExceptionHandler::IsHandlingCrash() {
