@@ -31,10 +31,19 @@ private:
         Vec3 position;
     };
 
+    struct Ribbon {
+        Vec3 start;
+        Vec3 end;
+        Color startColor;
+        Color endColor;
+        float halfThickness;
+    };
+
     struct DrawCommand {
         bool renderThrough = false;
         SDK::Primitive primitive = SDK::Primitive::LineList;
         std::vector<Vertex> vertexBuffer = {};
+        std::vector<Ribbon> ribbons = {};
 
         DrawCommand() { vertexBuffer.reserve(50); }
 
@@ -42,6 +51,7 @@ private:
             renderThrough = false;
             primitive = SDK::Primitive::LineList;
             vertexBuffer.clear();
+            ribbons.clear();
         }
     };
 
@@ -61,6 +71,8 @@ private:
                                                     unsigned short argCount, void* callbackState);
     static JsValueRef CALLBACK drawQuadCallback(JsValueRef callee, bool isConstructor, JsValueRef* arguments,
                                                 unsigned short argCount, void* callbackState);
+    static JsValueRef CALLBACK drawRibbonCallback(JsValueRef callee, bool isConstructor, JsValueRef* arguments,
+                                                  unsigned short argCount, void* callbackState);
     static JsValueRef CALLBACK finishCallback(JsValueRef callee, bool isConstructor, JsValueRef* arguments,
                                               unsigned short argCount, void* callbackState);
     static JsValueRef CALLBACK setColorCallback(JsValueRef callee, bool isConstructor, JsValueRef* arguments,
