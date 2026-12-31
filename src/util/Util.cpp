@@ -222,7 +222,7 @@ std::filesystem::path util::GetRoamingPath() {
 }
 
 std::filesystem::path util::GetLatitePath() {
-    return GetRoamingPath() / "Latite";
+    return GetRoamingPath() / "Lume";
 }
 
 std::wstring util::StrToWStr(std::string const& s) {

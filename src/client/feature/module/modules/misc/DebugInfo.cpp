@@ -21,7 +21,7 @@ DebugInfo::DebugInfo()
 
 namespace {
     std::string getMinecraftVersion() {
-        return std::format("Latite Client {}, Minecraft {}", Latite::get().version, Latite::get().gameVersion);
+        return std::format("Lume Client {}, Minecraft {}", Latite::get().version, Latite::get().gameVersion);
     }
     std::string getFPS() {
         return std::format("FPS: {}", Latite::get().getTimings().getFPS());
@@ -108,7 +108,7 @@ namespace {
         float d2d = chkVec(d2dPerf, Latite::getRenderer().d2dPerf / 1000.f);
         float d3d = chkVec(d3dPerf, Latite::getRenderer().d3dPerf / 1000.f);
 
-        return std::format("\nAverages:\nAcquireWrappedResources: {:.3f}ms\nLatite Direct2D total: {:.3f}ms \nLatite "
+        return std::format("\nAverages:\nAcquireWrappedResources: {:.3f}ms\nLume Direct2D total: {:.3f}ms \nLume "
                            "Direct3D total: {:.3f}ms",
                            arp, d2d, d3d);
     }

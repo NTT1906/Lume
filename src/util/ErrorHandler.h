@@ -16,7 +16,7 @@
         DebugExceptionHandler::AbortProcess();                                           \
     }                                                                                    \
     catch (...) {                                                                        \
-        LogUnknownExceptionDetails("Caught unknown exception at Latite error boundary"); \
+        LogUnknownExceptionDetails("Caught unknown exception at Lume error boundary"); \
         DebugExceptionHandler::AbortProcess();                                           \
     }
 

@@ -1,4 +1,4 @@
-﻿#include "pch.h"
+#include "pch.h"
 // LatiteRecode.cpp : Defines the entry point for the application.
 //
 #include <cstdint>
@@ -146,11 +146,11 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
 #endif
 
 #if defined(LATITE_NIGHTLY)
-    Logger::Info("Latite Client [NIGHTLY] {}", Latite::version);
+    Logger::Info("Lume Client [NIGHTLY] {}", Latite::version);
 #elif defined(LATITE_DEBUG)
-    Logger::Info("Latite Client [DEBUG] {}", Latite::version);
+    Logger::Info("Lume Client [DEBUG] {}", Latite::version);
 #else
-    Logger::Info("Latite Client {}", Latite::version);
+    Logger::Info("Lume Client {}", Latite::version);
 #endif
 
     char path[MAX_PATH] {};
@@ -198,8 +198,8 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         // SDK::internalVers = vers;
     } else {
         std::stringstream ss;
-        ss << "Latite Client does not support your version: " << Latite::get().gameVersion
-           << ". Latite only supports the following versions:\n\n";
+        ss << "Lume Client does not support your version: " << Latite::get().gameVersion
+           << ". Lume only supports the following versions:\n\n";
 
         for (const auto key : Latite::supportedMinecraftVersions) {
             ss << key << "\n";
@@ -318,7 +318,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
 
     Latite::get().initialize(dll);
 
-    Logger::Info("Initialized Latite Client");
+    Logger::Info("Initialized Lume Client");
     return 0ul;
     END_ERROR_HANDLER
 }
@@ -329,7 +329,7 @@ DWORD __stdcall startThread(LPVOID context) {
         [](void* param) -> std::uintptr_t {
             return startThreadImpl(static_cast<HINSTANCE>(param));
         },
-        context, "Caught SEH exception in Latite startup thread"));
+        context, "Caught SEH exception in Lume startup thread"));
 #else
     return startThreadImpl(static_cast<HINSTANCE>(context));
 #endif
@@ -382,7 +382,7 @@ BOOL WINAPI DllMainImpl(HINSTANCE hinstDLL, // handle to DLL module
         MH_Uninitialize();
 
         hasInjected = false;
-        Logger::Info("Latite Client detached.");
+        Logger::Info("Lume Client detached.");
 
 #ifdef LATITE_CRASH_REPORTING
         DebugExceptionHandler::Uninstall();
@@ -403,7 +403,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, // handle to DLL module
             auto* call = static_cast<DllMainCall*>(context);
             return DllMainImpl(call->hinstDLL, call->fdwReason, call->reserved);
         },
-        &call, "Caught SEH exception in Latite DllMain"));
+        &call, "Caught SEH exception in Lume DllMain"));
 #else
     return DllMainImpl(hinstDLL, fdwReason, reserved);
 #endif
@@ -565,11 +565,11 @@ void Latite::threadsafeInit() {
     std::string vstr(this->version);
 
 #if defined(LATITE_NIGHTLY)
-    auto ws = util::StrToWStr("Latite Client [NIGHTLY] " + gameVersion + " " + vstr + "/" + getBuildTimestamp());
+    auto ws = util::StrToWStr("Lume Client [NIGHTLY] " + gameVersion + " " + vstr + "/" + getBuildTimestamp());
 #elif defined(LATITE_DEBUG)
-    auto ws = util::StrToWStr("Latite Client [DEBUG] " + gameVersion + " " + vstr + "/" + getBuildTimestamp());
+    auto ws = util::StrToWStr("Lume Client [DEBUG] " + gameVersion + " " + vstr + "/" + getBuildTimestamp());
 #else
-    auto ws = util::StrToWStr("Latite Client " + vstr);
+    auto ws = util::StrToWStr("Lume Client " + vstr);
 #endif
 
     SetWindowTextW(SDK::GameCore::get()->hwnd, ws.c_str());

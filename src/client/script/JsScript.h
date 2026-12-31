@@ -72,7 +72,7 @@ public:
                 LogExceptionDetails(e);
                 DebugExceptionHandler::AbortProcess();
             } catch (...) {
-                LogUnknownExceptionDetails("Caught unknown exception in a Latite async operation");
+                LogUnknownExceptionDetails("Caught unknown exception in a Lume async operation");
                 DebugExceptionHandler::AbortProcess();
             }
         }
@@ -98,7 +98,7 @@ public:
 #ifdef LATITE_CRASH_REPORTING
             thr = std::make_shared<std::thread>([this] {
                 DebugExceptionHandler::RunVoidWithSehGuard(runWithCppBoundary, this,
-                                                           "Caught SEH exception in a Latite async operation");
+                                                           "Caught SEH exception in a Lume async operation");
             });
 #else
             thr = std::make_shared<std::thread>(std::thread(initFunc, this));

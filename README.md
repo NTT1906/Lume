@@ -1,4 +1,6 @@
-# Latite Client
+# Lume Client
+
+> **Fork Notice (GPL-3.0):** **Lume Client** is a modified fork of [Latite Client](https://github.com/LatiteClient/Latite) (modified 2026-12-31). Licensed under the [GNU General Public License v3.0](LICENSE).
 
 [![Discord](https://img.shields.io/discord/885656043521179680)](https://discord.gg/GpV3w5tyBs)
 [![GitHub release](https://img.shields.io/github/v/release/LatiteClient/Latite)](https://github.com/LatiteClient/Latite/releases/latest)

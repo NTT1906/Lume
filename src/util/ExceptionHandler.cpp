@@ -120,7 +120,7 @@ namespace {
         return oss.str();
     }
 
-    constexpr std::string_view crashReportTitle = "Latite Client Crash Report";
+    constexpr std::string_view crashReportTitle = "Lume Client Crash Report";
     constexpr size_t crashReportWidth = 75;
 
     std::string MakeCenteredDivider(std::string_view title, char fill, size_t width) {
@@ -158,7 +158,7 @@ namespace {
         localtime_s(&now, &t);
 
         std::ostringstream oss;
-        oss << "LatiteRecode-" << std::put_time(&now, "%Y-%m-%d") << ".log";
+        oss << "Lume-" << std::put_time(&now, "%Y-%m-%d") << ".log";
         return LogsPath() / oss.str();
     }
 
@@ -505,7 +505,7 @@ namespace {
 
         try {
             DebugExceptionHandler::WriteCrashReport(exceptionInfo,
-                                                    reason ? reason : "Caught SEH exception at Latite native boundary");
+                                                    reason ? reason : "Caught SEH exception at Lume native boundary");
         } catch (...) {}
 
         return EXCEPTION_EXECUTE_HANDLER;
@@ -703,13 +703,13 @@ std::filesystem::path DebugExceptionHandler::WriteCrashReport(EXCEPTION_POINTERS
 
 #if defined(LATITE_NIGHTLY)
     std::string baseName =
-        std::format("LatiteNightlyCrash-{}", MakeTimestamp(true), GetCurrentProcessId(), GetCurrentThreadId());
+        std::format("LumeNightlyCrash-{}", MakeTimestamp(true), GetCurrentProcessId(), GetCurrentThreadId());
 #elif defined(LATITE_DEBUG)
     std::string baseName =
-        std::format("LatiteDebugCrash-{}", MakeTimestamp(true), GetCurrentProcessId(), GetCurrentThreadId());
+        std::format("LumeDebugCrash-{}", MakeTimestamp(true), GetCurrentProcessId(), GetCurrentThreadId());
 #else
     std::string baseName =
-        std::format("LatiteCrash-{}", MakeTimestamp(true), GetCurrentProcessId(), GetCurrentThreadId());
+        std::format("LumeCrash-{}", MakeTimestamp(true), GetCurrentProcessId(), GetCurrentThreadId());
 #endif
 
     auto attemptedDumpPath = CrashPath() / (baseName + ".dmp");
@@ -734,7 +734,7 @@ std::filesystem::path DebugExceptionHandler::WriteCrashReport(EXCEPTION_POINTERS
 
     auto latiteModulePath = GetModuleFilePath(GetLatiteModule());
     if (!latiteModulePath.empty()) {
-        report << "Latite Module: " << PathToUtf8(latiteModulePath) << "\n";
+        report << "Lume Module: " << PathToUtf8(latiteModulePath) << "\n";
     }
 
     report << "Minidump: attempting " << PathToUtf8(attemptedDumpPath) << "\n";
@@ -809,7 +809,7 @@ void LogExceptionDetails(const std::exception& e) {
     g_bHasCxxExceptionContext = false;
 
     DebugExceptionHandler::WriteCrashReport(&exceptionInfo,
-                                            std::format("Caught C++ exception at Latite error boundary: {}", e.what()));
+                                            std::format("Caught C++ exception at Lume error boundary: {}", e.what()));
 }
 
 #endif

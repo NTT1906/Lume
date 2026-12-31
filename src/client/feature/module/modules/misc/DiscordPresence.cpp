@@ -277,7 +277,7 @@ DiscordIpcClient::Activity DiscordPresence::makeActivity() const {
         activity.largeImageKey = std::string(activeServer->logoKey);
         activity.largeImageText = std::string(activeServer->logoTooltip);
         activity.smallImageKey = "latite";
-        activity.smallImageText = "Latite Client Logo";
+        activity.smallImageText = "Lume Client Logo";
         return activity;
     }
 

@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.22)
 
 if (POLICY CMP0141)
     cmake_policy(SET CMP0141 NEW)
@@ -111,14 +111,14 @@ add_dependencies(Latite LatiteBuildTimestampGenerator)
 # Final artifact names. Keep these in CMake so the DLL CodeView record and
 # linker-generated PDB name agree, **do not rename the DLL/PDB after linking!!**
 set_target_properties(Latite PROPERTIES
-        OUTPUT_NAME_RELEASE "Latite"
-        PDB_NAME_RELEASE "Latite"
-        OUTPUT_NAME_RELWITHDEBINFO "Latite"
-        PDB_NAME_RELWITHDEBINFO "Latite"
-        OUTPUT_NAME_DEBUG "LatiteDebug"
-        PDB_NAME_DEBUG "LatiteDebug"
-        OUTPUT_NAME_NIGHTLY "LatiteNightly"
-        PDB_NAME_NIGHTLY "LatiteNightly"
+        OUTPUT_NAME_RELEASE "Lume"
+        PDB_NAME_RELEASE "Lume"
+        OUTPUT_NAME_RELWITHDEBINFO "Lume"
+        PDB_NAME_RELWITHDEBINFO "Lume"
+        OUTPUT_NAME_DEBUG "LumeDebug"
+        PDB_NAME_DEBUG "LumeDebug"
+        OUTPUT_NAME_NIGHTLY "LumeNightly"
+        PDB_NAME_NIGHTLY "LumeNightly"
 )
 
 # C++ standard
