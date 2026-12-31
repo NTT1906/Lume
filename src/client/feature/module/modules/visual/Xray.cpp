@@ -135,7 +135,7 @@ void Xray::stepScan(SDK::BlockSource* region) {
                 long long dy = scanY - cy;
                 long long dz = scanZ - cz;
                 if (dx * dx + dy * dy + dz * dz <= r2) {
-                    SDK::Block* block = region->getBlock(scanX, scanY, scanZ);
+                    SDK::Block* block = region->getBlock(BlockPos { scanX, scanY, scanZ });
                     if (block) {
                         int kind = classifyBlock(block);
                         if (kind) pending.push_back({ { scanX, scanY, scanZ }, kind == 2 });

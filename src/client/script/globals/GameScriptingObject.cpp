@@ -195,7 +195,7 @@ JsValueRef GameScriptingObject::dimensionGetBlock(JsValueRef callee, bool isCons
         return Chakra::GetNull();
     }
 
-    auto block = reg->getBlock(x, y, z);
+    auto block = reg->getBlock(BlockPos { x, y, z });
 
     if (!block) {
         return Chakra::GetNull();
