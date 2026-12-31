@@ -450,42 +450,49 @@ bool PluginManager::dispatchEvent(Event& ev) {
                 ev.values.push_back(val);
             }
 
+            const bool hasEventObj = !ev.values.empty();
+
             for (auto& l : lis.second) {
                 Chakra::SetContext(std::get<2>(l));
                 JsValueRef params[2] = {};
-                // create the obj
-                JS::JsGetUndefinedValue(params);
-                JS::JsCreateObject(&params[1]);
-                JS::JsAddRef(params[1], nullptr);
+                JS::JsGetUndefinedValue(&params[0]);
 
-                for (auto& val : ev.values) {
-                    JsPropertyIdRef idRef;
+                if (hasEventObj) {
+                    JS::JsCreateObject(&params[1]);
+                    JS::JsAddRef(params[1], nullptr);
 
-                    JsValueRef ref = JS_INVALID_REFERENCE;
-                    switch (val.val.index()) {
-                    case Event::Value::Bool: {
-                        JS::JsBoolToBoolean(std::get<bool>(val.val), &ref);
-                    } break;
-                    case Event::Value::Number: {
-                        JS::JsDoubleToNumber(std::get<double>(val.val), &ref);
-                    } break;
-                    case Event::Value::String: {
-                        JS::JsPointerToString(std::get<std::wstring>(val.val).c_str(),
-                                              std::get<std::wstring>(val.val).size(), &ref);
-                    } break;
-                    case Event::Value::EntityRef:
+                    for (auto& val : ev.values) {
+                        JsPropertyIdRef idRef;
 
-                    {
-                        // TODO: Entity refs
-                    } break;
-                    default:
-                        throw std::runtime_error("unknown value");
-                        break;
+                        JsValueRef ref = JS_INVALID_REFERENCE;
+                        switch (val.val.index()) {
+                        case Event::Value::Bool: {
+                            JS::JsBoolToBoolean(std::get<bool>(val.val), &ref);
+                        } break;
+                        case Event::Value::Number: {
+                            JS::JsDoubleToNumber(std::get<double>(val.val), &ref);
+                        } break;
+                        case Event::Value::String: {
+                            JS::JsPointerToString(std::get<std::wstring>(val.val).c_str(),
+                                                  std::get<std::wstring>(val.val).size(), &ref);
+                        } break;
+                        case Event::Value::EntityRef:
+
+                        {
+                            // TODO: Entity refs
+                        } break;
+                        default:
+                            throw std::runtime_error("unknown value");
+                            break;
+                        }
+                        JS::JsGetPropertyIdFromName(val.name.c_str(), &idRef);
+                        JS::JsSetProperty(params[1], idRef, ref, true);
+                        Chakra::Release(ref);
                     }
-                    JS::JsGetPropertyIdFromName(val.name.c_str(), &idRef);
-                    JS::JsSetProperty(params[1], idRef, ref, true);
-                    Chakra::Release(ref);
+                } else {
+                    params[1] = params[0];
                 }
+
                 JsValueRef ret = JS_INVALID_REFERENCE;
 
                 // int refc1 = Chakra::GetRefCount(l.first);
@@ -495,7 +502,9 @@ bool PluginManager::dispatchEvent(Event& ev) {
                 bool cancelled = ev.isCancellable && Chakra::GetBoolProperty(params[1], L"cancel");
 
                 Chakra::Release(ret);
-                Chakra::Release(params[1]);
+                if (hasEventObj) {
+                    Chakra::Release(params[1]);
+                }
                 // Chakra::Release(params[0]);
 
                 if (cancelled) return true;
