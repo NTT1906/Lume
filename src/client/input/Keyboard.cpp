@@ -12,6 +12,9 @@ Keyboard::Keyboard() {
 
 // TODO: better method
 void Keyboard::findTextInput() {
+    constexpr long long kBackspaceInitialDelayMs = 350;
+    constexpr long long kBackspaceRepeatIntervalMs = 40;
+
     bool backspaceHeld = keyMapAdjusted['\b'];
     auto timeNow = std::chrono::high_resolution_clock::now();
     static auto backspaceStart = timeNow;
@@ -70,7 +73,7 @@ void Keyboard::findTextInput() {
         }
     }
 
-    if (backspaceHeld && ms > 350 && repeatMs >= 40) {
+    if (backspaceHeld && ms > kBackspaceInitialDelayMs && repeatMs >= kBackspaceRepeatIntervalMs) {
         onChar('\b');
         lastBackspaceRepeat = timeNow;
     }
