@@ -33,18 +33,31 @@ void D2DScriptingObject::onRenderLayer(Event& evG) {
 
 void D2DScriptingObject::onUpdate(Event&) {
     auto lk = lock();
-    operations = operationsDirty;
+    operations = std::move(operationsDirty);
     operationsDirty.clear();
 }
 
 void D2DScriptingObject::flushOverlay() {
     auto lk = lock();
+    if (operations.empty()) return;
+
+    auto ctx = Latite::getRenderer().getDeviceContext();
+    D2D1::Matrix3x2F oMat;
+    ctx->GetTransform(&oMat);
+
+    D2D1::Matrix3x2F lastMat = oMat;
+    bool hasCustomTransform = false;
+
     for (auto& operation : operations) {
-        auto ctx = Latite::getRenderer().getDeviceContext();
-        D2D1::Matrix3x2F oMat;
-        ctx->GetTransform(&oMat);
-        ctx->SetTransform(operation.matrix);
+        if (std::memcmp(&operation.matrix, &lastMat, sizeof(D2D1::Matrix3x2F)) != 0) {
+            ctx->SetTransform(operation.matrix);
+            lastMat = operation.matrix;
+            hasCustomTransform = true;
+        }
         std::visit(DrawVisitor {}, operation.op);
+    }
+
+    if (hasCustomTransform) {
         ctx->SetTransform(oMat);
     }
     operations.clear();
