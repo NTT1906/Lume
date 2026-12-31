@@ -1,13 +1,13 @@
 # Lume Client
 
-> **Fork Notice (GPL-3.0):** **Lume Client** is a modified fork of [Latite Client](https://github.com/LatiteClient/Latite) (modified 2026-12-31). Licensed under the [GNU General Public License v3.0](LICENSE).
+> **Personal Fork Notice:** **Lume Client** is a personal client and is not intended for other usage. It is a modified fork of [Latite Client](https://github.com/LatiteClient/Latite) (modified 2026-12-31), licensed under the [GNU General Public License v3.0](LICENSE).
 
 [![Discord](https://img.shields.io/discord/885656043521179680)](https://discord.gg/GpV3w5tyBs)
 [![GitHub release](https://img.shields.io/github/v/release/LatiteClient/Latite)](https://github.com/LatiteClient/Latite/releases/latest)
 [![Crowdin](https://badges.crowdin.net/LatiteClient/localized.svg)](https://crowdin.com/project/LatiteClient)
 [![Latite Nightly](https://github.com/LatiteClient/Latite/actions/workflows/nightly-build.yml/badge.svg)](https://github.com/LatiteClient/Latite/actions/workflows/nightly-build.yml)
 
-**Latite Client** is a legitimate DLL modification for Minecraft Windows 10/11 Edition featuring a clean UI, 30+ customizable mods, and a powerful plugin system.
+**Lume Client** is a personal DLL modification for Minecraft Windows 10/11 Edition, forked from Latite Client. It is intended for personal use only.
 
 ![Image of Latite Client mod menu](https://github.com/user-attachments/assets/86ce2fea-af96-4264-93e1-040545912636)
 
