@@ -465,43 +465,72 @@ bool PluginManager::dispatchEvent(Event& ev) {
             }
 
             const bool hasEventObj = !ev.values.empty();
+            std::vector<std::pair<JsContextRef, JsValueRef>> contextObjects;
+            JsContextRef currentCtx = nullptr;
+
+            auto releaseContextObjects = [&]() {
+                for (auto& [objCtx, objRef] : contextObjects) {
+                    if (currentCtx != objCtx) {
+                        Chakra::SetContext(objCtx);
+                        currentCtx = objCtx;
+                    }
+                    Chakra::Release(objRef);
+                }
+                contextObjects.clear();
+            };
 
             for (auto& l : lis.second) {
                 JsContextRef ctx = std::get<2>(l);
-                Chakra::SetContext(ctx);
+                if (currentCtx != ctx) {
+                    Chakra::SetContext(ctx);
+                    currentCtx = ctx;
+                }
+
                 JsValueRef params[2] = {};
                 JS::JsGetUndefinedValue(&params[0]);
 
                 if (hasEventObj) {
-                    JS::JsCreateObject(&params[1]);
-                    JS::JsAddRef(params[1], nullptr);
-
-                    for (auto& val : ev.values) {
-                        JsValueRef ref = JS_INVALID_REFERENCE;
-                        switch (val.val.index()) {
-                        case Event::Value::Bool: {
-                            JS::JsBoolToBoolean(std::get<bool>(val.val), &ref);
-                        } break;
-                        case Event::Value::Number: {
-                            JS::JsDoubleToNumber(std::get<double>(val.val), &ref);
-                        } break;
-                        case Event::Value::String: {
-                            JS::JsPointerToString(std::get<std::wstring>(val.val).c_str(),
-                                                  std::get<std::wstring>(val.val).size(), &ref);
-                        } break;
-                        case Event::Value::EntityRef:
-
-                        {
-                            // TODO: Entity refs
-                        } break;
-                        default:
-                            throw std::runtime_error("unknown value");
+                    JsValueRef eventObj = JS_INVALID_REFERENCE;
+                    for (auto& [cachedCtx, cachedObj] : contextObjects) {
+                        if (cachedCtx == ctx) {
+                            eventObj = cachedObj;
                             break;
                         }
-                        JsPropertyIdRef idRef = getCachedPropertyId(ctx, val.name);
-                        JS::JsSetProperty(params[1], idRef, ref, true);
-                        Chakra::Release(ref);
                     }
+
+                    if (eventObj == JS_INVALID_REFERENCE) {
+                        JS::JsCreateObject(&eventObj);
+                        JS::JsAddRef(eventObj, nullptr);
+
+                        for (auto& val : ev.values) {
+                            JsValueRef ref = JS_INVALID_REFERENCE;
+                            switch (val.val.index()) {
+                            case Event::Value::Bool: {
+                                JS::JsBoolToBoolean(std::get<bool>(val.val), &ref);
+                            } break;
+                            case Event::Value::Number: {
+                                JS::JsDoubleToNumber(std::get<double>(val.val), &ref);
+                            } break;
+                            case Event::Value::String: {
+                                JS::JsPointerToString(std::get<std::wstring>(val.val).c_str(),
+                                                      std::get<std::wstring>(val.val).size(), &ref);
+                            } break;
+                            case Event::Value::EntityRef:
+
+                            {
+                                // TODO: Entity refs
+                            } break;
+                            default:
+                                releaseContextObjects();
+                                throw std::runtime_error("unknown value");
+                            }
+                            JsPropertyIdRef idRef = getCachedPropertyId(ctx, val.name);
+                            JS::JsSetProperty(eventObj, idRef, ref, true);
+                            Chakra::Release(ref);
+                        }
+                        contextObjects.emplace_back(ctx, eventObj);
+                    }
+                    params[1] = eventObj;
                 } else {
                     params[1] = params[0];
                 }
@@ -520,13 +549,14 @@ bool PluginManager::dispatchEvent(Event& ev) {
                 }
 
                 Chakra::Release(ret);
-                if (hasEventObj) {
-                    Chakra::Release(params[1]);
-                }
                 // Chakra::Release(params[0]);
 
-                if (cancelled) return true;
+                if (cancelled) {
+                    releaseContextObjects();
+                    return true;
+                }
             }
+            releaseContextObjects();
             break;
         }
     }
