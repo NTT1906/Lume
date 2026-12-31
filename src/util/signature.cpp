@@ -27,3 +27,27 @@ bool memory::signature_store::resolve() {
     result = on_resolve(*this, scan_result);
     return true;
 }
+
+bool memory::signature_store::resolveFromCachedRva(uintptr_t rva) {
+    if (!signature.has_value()) return true;
+    if (rva == 0) return false;
+
+    auto* const scanBytes = reinterpret_cast<uint8_t*>(GetModuleHandleA(0));
+    auto* const dosHeader = reinterpret_cast<PIMAGE_DOS_HEADER>(scanBytes);
+    auto* const ntHeaders = reinterpret_cast<PIMAGE_NT_HEADERS>(scanBytes + dosHeader->e_lfanew);
+    const size_t sizeOfImage = ntHeaders->OptionalHeader.SizeOfImage;
+    const size_t sigSize = this->signature->size();
+
+    if (sigSize == 0 || rva >= sizeOfImage || sigSize > sizeOfImage - rva) return false;
+
+    uint8_t const* candidate = scanBytes + rva;
+    for (size_t i = 0; i < sigSize; ++i) {
+        if (!((*this->signature)[i] == static_cast<std::byte>(candidate[i]))) {
+            return false;
+        }
+    }
+
+    scan_result = reinterpret_cast<uintptr_t>(candidate);
+    result = on_resolve(*this, scan_result);
+    return true;
+}

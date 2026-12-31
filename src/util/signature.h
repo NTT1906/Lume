@@ -42,6 +42,7 @@ namespace memory {
             }
         };
         bool resolve();
+        bool resolveFromCachedRva(uintptr_t rva);
 
         template<typename T>
         [[nodiscard]] T* as_ptr() {

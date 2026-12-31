@@ -291,23 +291,132 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
     new (rendererBuf) Renderer();
     new (assetsBuf) Assets();
 
-    for (auto& entry : sigList) {
-        if (!entry.first->mod) continue;
-        auto res = entry.first->resolve();
-        if (!res) {
-#if LATITE_DEBUG
-            Logger::Warn("Signature {} failed to resolve!", entry.first->name);
-#endif
-            deadCount++;
-        } else {
-            entry.second->result = entry.first->result;
-            entry.second->scan_result = entry.first->scan_result;
-            sigCount++;
+    {
+        struct SigCacheHeader {
+            uint32_t magic;
+            uint32_t version;
+            uint32_t peTimeDateStamp;
+            uint32_t peSizeOfImage;
+            uint32_t peCheckSum;
+            uint32_t sigCount;
+            uint64_t sigSetHash;
+        };
+
+        constexpr uint32_t kSigCacheMagic = 0x454D554C; // "LUME"
+        constexpr uint32_t kSigCacheVersion = 1;
+
+        auto fnvMix = [](uint64_t& h, void const* data, size_t len) {
+            auto const* bytes = static_cast<uint8_t const*>(data);
+            for (size_t i = 0; i < len; ++i) {
+                h ^= bytes[i];
+                h *= 1099511628211ULL;
+            }
+        };
+
+        uint64_t sigSetHash = 14695981039346656037ULL;
+        for (auto const& entry : sigList) {
+            uint8_t active = entry.first->mod ? 1 : 0;
+            fnvMix(sigSetHash, &active, sizeof(active));
+            if (!entry.first->name.empty()) {
+                fnvMix(sigSetHash, entry.first->name.data(), entry.first->name.size());
+            }
+            if (entry.first->signature.has_value()) {
+                for (auto const& elem : *entry.first->signature) {
+                    uint8_t pair[2] = { std::to_integer<uint8_t>(elem.byte()),
+                                        std::to_integer<uint8_t>(elem.mask()) };
+                    fnvMix(sigSetHash, pair, sizeof(pair));
+                }
+            }
         }
-    }
+
+        auto* const baseBytes = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
+        auto const baseAddr = reinterpret_cast<uintptr_t>(baseBytes);
+        auto* const dosHdr = reinterpret_cast<PIMAGE_DOS_HEADER>(baseBytes);
+        auto* const ntHdrs = reinterpret_cast<PIMAGE_NT_HEADERS>(baseBytes + dosHdr->e_lfanew);
+
+        const uint32_t peTimeDateStamp = ntHdrs->FileHeader.TimeDateStamp;
+        const uint32_t peSizeOfImage = ntHdrs->OptionalHeader.SizeOfImage;
+        const uint32_t peCheckSum = ntHdrs->OptionalHeader.CheckSum;
+        const uint32_t totalSigs = static_cast<uint32_t>(sigList.size());
+
+        std::filesystem::path cachePath = util::GetLatitePath() / "sigcache.bin";
+        std::vector<uint64_t> cachedRvas(totalSigs, 0);
+        bool cacheValid = false;
+
+        if (std::ifstream in(cachePath, std::ios::binary); in.is_open()) {
+            SigCacheHeader hdr {};
+            if (in.read(reinterpret_cast<char*>(&hdr), sizeof(hdr))) {
+                if (hdr.magic == kSigCacheMagic && hdr.version == kSigCacheVersion &&
+                    hdr.peTimeDateStamp == peTimeDateStamp && hdr.peSizeOfImage == peSizeOfImage &&
+                    hdr.peCheckSum == peCheckSum && hdr.sigCount == totalSigs && hdr.sigSetHash == sigSetHash) {
+                    if (in.read(reinterpret_cast<char*>(cachedRvas.data()),
+                                static_cast<std::streamsize>(cachedRvas.size() * sizeof(uint64_t)))) {
+                        cacheValid = true;
+                    }
+                }
+            }
+        }
+
+        bool cacheDirty = !cacheValid;
+        size_t cacheHits = 0;
+
+        for (size_t i = 0; i < sigList.size(); ++i) {
+            auto& entry = sigList[i];
+            if (!entry.first->mod) continue;
+
+            bool res = false;
+            if (cacheValid && cachedRvas[i] != 0) {
+                res = entry.first->resolveFromCachedRva(static_cast<uintptr_t>(cachedRvas[i]));
+                if (res) {
+                    ++cacheHits;
+                } else {
+                    cacheDirty = true;
+                }
+            }
+
+            if (!res) {
+                res = entry.first->resolve();
+            }
+
+            if (!res) {
 #if LATITE_DEBUG
-    Logger::Info("Resolved {} signatures ({} dead)", sigCount, deadCount);
+                Logger::Warn("Signature {} failed to resolve!", entry.first->name);
 #endif
+                deadCount++;
+                cachedRvas[i] = 0;
+            } else {
+                entry.second->result = entry.first->result;
+                entry.second->scan_result = entry.first->scan_result;
+                cachedRvas[i] = entry.first->scan_result ? static_cast<uint64_t>(entry.first->scan_result - baseAddr) : 0;
+                sigCount++;
+            }
+        }
+
+        if (cacheDirty) {
+            std::error_code ec;
+            std::filesystem::create_directories(cachePath.parent_path(), ec);
+            std::filesystem::path tmpPath = cachePath;
+            tmpPath += L".tmp";
+
+            SigCacheHeader hdr {
+                kSigCacheMagic, kSigCacheVersion, peTimeDateStamp, peSizeOfImage, peCheckSum, totalSigs, sigSetHash,
+            };
+
+            if (std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc); out.is_open()) {
+                out.write(reinterpret_cast<char const*>(&hdr), sizeof(hdr));
+                out.write(reinterpret_cast<char const*>(cachedRvas.data()),
+                          static_cast<std::streamsize>(cachedRvas.size() * sizeof(uint64_t)));
+                out.flush();
+                out.close();
+                if (out) {
+                    MoveFileExW(tmpPath.c_str(), cachePath.c_str(), MOVEFILE_REPLACE_EXISTING);
+                }
+            }
+        }
+#if LATITE_DEBUG
+        Logger::Info("Resolved {} signatures ({} dead, {} cached)", sigCount, deadCount, cacheHits);
+#endif
+    }
 
     MH_Initialize();
     new (hooks) LatiteHooks();
@@ -490,6 +599,10 @@ void Latite::queueEject() noexcept {
     if (this->shouldEject.exchange(true, std::memory_order_acq_rel)) {
         return;
     }
+}
+
+extern "C" __declspec(dllexport) void LumeQueueEject() {
+    Latite::get().queueEject();
 }
 
 bool Latite::isEjectQueued() const noexcept {
