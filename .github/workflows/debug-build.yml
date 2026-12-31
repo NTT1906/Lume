@@ -1,4 +1,4 @@
-name: Latite Debug
+name: Lume Debug
 
 on:
   push:
@@ -69,7 +69,7 @@ jobs:
       - name: Verify UTC build timestamp in DLL
         shell: pwsh
         run: |
-          $dllPath = "${{ github.workspace }}/${{ env.BUILD_DIR }}/LatiteDebug.dll"
+          $dllPath = "${{ github.workspace }}/${{ env.BUILD_DIR }}/LumeDebug.dll"
           $expected = "${{ steps.build_timestamp.outputs.timestamp }}"
           $contents = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dllPath))
           if (-not $contents.Contains($expected)) {
@@ -80,10 +80,10 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LatiteDebug-${{ steps.build_timestamp.outputs.timestamp }}
+          name: LumeDebug-${{ steps.build_timestamp.outputs.timestamp }}
           path: |
-            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LatiteDebug.dll
-            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LatiteDebug.pdb
+            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LumeDebug.dll
+            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LumeDebug.pdb
           if-no-files-found: error
 
       - name: Recreate debug release to refresh date
@@ -100,17 +100,17 @@ jobs:
         uses: softprops/action-gh-release@v2.3.2
         with:
           tag_name: debug
-          name: Latite Debug
+          name: Lume Debug
           body: |
             ### Latest Automated Debug Build
 
             ⚠ Debug builds may contain bugs or be slow.
 
             Includes:
-            - LatiteDebug.dll
-            - LatiteDebug.pdb
+            - LumeDebug.dll
+            - LumeDebug.pdb
           prerelease: true
           make_latest: true
           files: |
-            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LatiteDebug.dll
-            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LatiteDebug.pdb
+            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LumeDebug.dll
+            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LumeDebug.pdb

@@ -1,4 +1,4 @@
-name: Latite Nightly
+name: Lume Nightly
 
 on:
   push:
@@ -72,7 +72,7 @@ jobs:
       - name: Verify UTC build timestamp in DLL
         shell: pwsh
         run: |
-          $dllPath = "${{ github.workspace }}/${{ env.BUILD_DIR }}/LatiteNightly.dll"
+          $dllPath = "${{ github.workspace }}/${{ env.BUILD_DIR }}/LumeNightly.dll"
           $expected = "${{ steps.build_timestamp.outputs.timestamp }}"
           $contents = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dllPath))
           if (-not $contents.Contains($expected)) {
@@ -83,9 +83,9 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LatiteNightly-${{ steps.build_timestamp.outputs.timestamp }}
+          name: LumeNightly-${{ steps.build_timestamp.outputs.timestamp }}
           path: |
-            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LatiteNightly.dll
+            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LumeNightly.dll
           if-no-files-found: error
 
       - name: Recreate nightly release to refresh date
@@ -102,17 +102,17 @@ jobs:
         uses: softprops/action-gh-release@v2.3.2
         with:
           tag_name: nightly
-          name: Latite Nightly
+          name: Lume Nightly
           body: |
-            ### This is an automated, experimental DLL build of Latite Client.
+            ### This is an automated, experimental DLL build of Lume Client.
 
             **This release has a high chance of containing bugs or crashes.**
 
             Includes:
-            - Nightly build (LatiteNightly.dll)
-            - Debug symbols (LatiteNightly.pdb)
+            - Nightly build (LumeNightly.dll)
+            - Debug symbols (LumeNightly.pdb)
           prerelease: true
           make_latest: true
           files: |
-            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LatiteNightly.dll
-            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LatiteNightly.pdb
+            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LumeNightly.dll
+            ${{ github.workspace }}/${{ env.BUILD_DIR }}/LumeNightly.pdb
