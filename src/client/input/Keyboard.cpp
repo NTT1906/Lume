@@ -13,28 +13,35 @@ Keyboard::Keyboard() {
 // TODO: better method
 void Keyboard::findTextInput() {
     bool backspaceHeld = keyMapAdjusted['\b'];
-    static std::chrono::high_resolution_clock::time_point backspaceStart = std::chrono::high_resolution_clock::now();
-    if (!backspaceHeld) {
-        backspaceStart = std::chrono::high_resolution_clock::now();
-    }
     auto timeNow = std::chrono::high_resolution_clock::now();
+    static auto backspaceStart = timeNow;
+    static auto lastBackspaceRepeat = timeNow;
+    if (!backspaceHeld) {
+        backspaceStart = timeNow;
+        lastBackspaceRepeat = timeNow;
+    }
 
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(timeNow - backspaceStart).count();
+    auto repeatMs = std::chrono::duration_cast<std::chrono::milliseconds>(timeNow - lastBackspaceRepeat).count();
+
+    bool keyMapPrepared = false;
+    auto prepareWinKeyMap = [&]() {
+        if (keyMapPrepared) return;
+        for (int k = 0; k < 256; k++) {
+            winKeyMap[k] = keyMapAdjusted[k] ? 0x80 : 0x0;
+        }
+        winKeyMap[VK_CAPITAL] = static_cast<BYTE>(GetKeyState(VK_CAPITAL));
+        keyMapPrepared = true;
+    };
 
     for (int i = 0; i < 256; i++) {
-        winKeyMap[i] = static_cast<BYTE>(keyMapAdjusted[i]);
-        if (i == VK_SHIFT) {
-            winKeyMap[i] = keyMapAdjusted[i] ? 0x80 : 0x0;
-        }
-        int caps = GetKeyState(VK_CAPITAL);
-        winKeyMap[VK_CAPITAL] = caps;
-
         bool isDown = keyMapAdjusted[i];
         bool oldIsDown = keyMapOld[i];
 
         if (isDown && !oldIsDown && i != VK_ESCAPE) {
-            if (keyMapAdjusted[VK_RETURN]) {
+            if (i == VK_RETURN) {
                 onChar((char)2, false);
+                continue;
             }
             if (keyMapAdjusted[VK_CONTROL]) {
                 if (i == 'V') {
@@ -48,12 +55,11 @@ void Keyboard::findTextInput() {
                     onChar(wchar_t(3), false);
                 }
             } else {
-                uint64_t dwChars = 0;
-                DWORD dwScanCode = 0;
-                (reinterpret_cast<WORD*>(&dwScanCode))[1] = keyMapAdjusted[i];
-                int res = ToUnicode(i, dwScanCode, winKeyMap, (LPWSTR)&dwChars, 4, 0);
+                prepareWinKeyMap();
+                wchar_t chars[4] = {};
+                UINT scanCode = MapVirtualKeyW(static_cast<UINT>(i), MAPVK_VK_TO_VSC);
+                int res = ToUnicode(i, scanCode, winKeyMap, chars, 4, 0);
                 if (res > 0) {
-                    wchar_t* chars = reinterpret_cast<wchar_t*>(&dwChars);
                     onChar(chars[0]);
 
                     if (res == 2) { // If there's an extra character
@@ -64,8 +70,9 @@ void Keyboard::findTextInput() {
         }
     }
 
-    if (ms > 350) {
+    if (backspaceHeld && ms > 350 && repeatMs >= 40) {
         onChar('\b');
+        lastBackspaceRepeat = timeNow;
     }
 
     memcpy(keyMapOld, keyMapAdjusted, 0x100 * sizeof(int));
