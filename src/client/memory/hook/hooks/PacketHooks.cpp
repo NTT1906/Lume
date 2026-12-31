@@ -58,121 +58,127 @@ void PacketHooks::PacketHandlerDispatcherInstance_handle(void* instance, void* n
         Eventing::get().dispatch(ev);
 
         if (packetId == SDK::PacketID::MODAL_FORM_REQUEST) {
-            auto pkt = std::static_pointer_cast<SDK::ModalFormRequestPacket>(packet);
+            if (Latite::getPluginManager().hasListeners(PluginManager::EventType::ModalFormRequest)) {
+                auto pkt = std::static_pointer_cast<SDK::ModalFormRequestPacket>(packet);
 
-            auto formId = PluginManager::Event::Value(L"formId");
-            formId.val = (double)pkt->mFormId;
+                auto formId = PluginManager::Event::Value(L"formId");
+                formId.val = (double)pkt->mFormId;
 
-            auto formJson = PluginManager::Event::Value(L"formJson");
-            formJson.val = util::StrToWStr(pkt->mFormJSON);
+                auto formJson = PluginManager::Event::Value(L"formJson");
+                formJson.val = util::StrToWStr(pkt->mFormJSON);
 
-            PluginManager::Event sEv { L"modal-form-request", { formId, formJson }, false };
-            if (Latite::getPluginManager().dispatchEvent(sEv)) return;
-        } else if (packetId == SDK::PacketID::SET_TITLE) {
-            auto pkt = std::static_pointer_cast<SDK::SetTitlePacket>(packet);
-            auto v1 = PluginManager::Event::Value(L"type");
-
-            switch (pkt->type) {
-            case SDK::TitleType::Clear:
-                v1.val = L"clear";
-                break;
-            case SDK::TitleType::Reset:
-                v1.val = L"reset";
-                break;
-            case SDK::TitleType::Title:
-                v1.val = L"title";
-                break;
-            case SDK::TitleType::Subtitle:
-                v1.val = L"subtitle";
-                break;
-            case SDK::TitleType::Actionbar:
-                v1.val = L"actionbar";
-                break;
-            case SDK::TitleType::Times:
-                v1.val = L"times";
-                break;
-            case SDK::TitleType::TitleRaw:
-                v1.val = L"titleraw";
-                break;
-            case SDK::TitleType::SubtitleRaw:
-                v1.val = L"subtitleraw";
-                break;
-            case SDK::TitleType::ActionbarRaw:
-                v1.val = L"actionbarraw";
-                break;
-            default:
-                v1.val = L"unknown";
-                break;
+                PluginManager::Event sEv { PluginManager::EventType::ModalFormRequest, { formId, formJson }, false };
+                if (Latite::getPluginManager().dispatchEvent(sEv)) return;
             }
-            auto v2 = PluginManager::Event::Value(L"text");
-            v2.val = util::StrToWStr(pkt->text);
+        } else if (packetId == SDK::PacketID::SET_TITLE) {
+            if (Latite::getPluginManager().hasListeners(PluginManager::EventType::Title)) {
+                auto pkt = std::static_pointer_cast<SDK::SetTitlePacket>(packet);
+                auto v1 = PluginManager::Event::Value(L"type");
 
-            PluginManager::Event ev(L"title", { v1, v2 }, true);
-            if (Latite::getPluginManager().dispatchEvent(ev)) {
-                pkt->type = SDK::TitleType::Clear;
+                switch (pkt->type) {
+                case SDK::TitleType::Clear:
+                    v1.val = L"clear";
+                    break;
+                case SDK::TitleType::Reset:
+                    v1.val = L"reset";
+                    break;
+                case SDK::TitleType::Title:
+                    v1.val = L"title";
+                    break;
+                case SDK::TitleType::Subtitle:
+                    v1.val = L"subtitle";
+                    break;
+                case SDK::TitleType::Actionbar:
+                    v1.val = L"actionbar";
+                    break;
+                case SDK::TitleType::Times:
+                    v1.val = L"times";
+                    break;
+                case SDK::TitleType::TitleRaw:
+                    v1.val = L"titleraw";
+                    break;
+                case SDK::TitleType::SubtitleRaw:
+                    v1.val = L"subtitleraw";
+                    break;
+                case SDK::TitleType::ActionbarRaw:
+                    v1.val = L"actionbarraw";
+                    break;
+                default:
+                    v1.val = L"unknown";
+                    break;
+                }
+                auto v2 = PluginManager::Event::Value(L"text");
+                v2.val = util::StrToWStr(pkt->text);
+
+                PluginManager::Event ev(PluginManager::EventType::Title, { v1, v2 }, true);
+                if (Latite::getPluginManager().dispatchEvent(ev)) {
+                    pkt->type = SDK::TitleType::Clear;
+                }
             }
         } else if (packetId == SDK::PacketID::TEXT) {
             auto pkt = std::static_pointer_cast<SDK::TextPacket>(packet).get();
 
-            PluginManager::Event::Value typ { L"type" };
-            typ.val = L"Unknown";
-            switch (pkt->type) {
-            case SDK::TextPacketType::RAW:
-                typ.val = L"raw";
-                break;
-            case SDK::TextPacketType::CHAT:
-                typ.val = L"chat";
-                break;
-            case SDK::TextPacketType::TRANSLATION:
-                typ.val = L"translation";
-                break;
-            case SDK::TextPacketType::JUKEBOX_POPUP:
-                typ.val = L"jukebox";
-                break;
-            case SDK::TextPacketType::TIP:
-                typ.val = L"tip";
-                break;
-            case SDK::TextPacketType::SYSTEM_MESSAGE:
-                typ.val = L"system_message";
-                break;
-            case SDK::TextPacketType::WHISPER:
-                typ.val = L"whisper";
-                break;
-            case SDK::TextPacketType::ANNOUNCEMENT:
-                typ.val = L"announcement";
-                break;
-            case SDK::TextPacketType::OBJECT_WHISPER:
-                typ.val = L"object_whisper";
-                break;
-            case SDK::TextPacketType::TEXT_OBJECT:
-                typ.val = L"text_object";
-                break;
-            case SDK::TextPacketType::TEXT_OBJECT_ANNOUNCEMENT:
-                typ.val = L"text_object_announcement";
-                break;
-            }
+            if (Latite::getPluginManager().hasListeners(PluginManager::EventType::ReceiveChat)) {
+                PluginManager::Event::Value typ { L"type" };
+                typ.val = L"Unknown";
+                switch (pkt->type) {
+                case SDK::TextPacketType::RAW:
+                    typ.val = L"raw";
+                    break;
+                case SDK::TextPacketType::CHAT:
+                    typ.val = L"chat";
+                    break;
+                case SDK::TextPacketType::TRANSLATION:
+                    typ.val = L"translation";
+                    break;
+                case SDK::TextPacketType::JUKEBOX_POPUP:
+                    typ.val = L"jukebox";
+                    break;
+                case SDK::TextPacketType::TIP:
+                    typ.val = L"tip";
+                    break;
+                case SDK::TextPacketType::SYSTEM_MESSAGE:
+                    typ.val = L"system_message";
+                    break;
+                case SDK::TextPacketType::WHISPER:
+                    typ.val = L"whisper";
+                    break;
+                case SDK::TextPacketType::ANNOUNCEMENT:
+                    typ.val = L"announcement";
+                    break;
+                case SDK::TextPacketType::OBJECT_WHISPER:
+                    typ.val = L"object_whisper";
+                    break;
+                case SDK::TextPacketType::TEXT_OBJECT:
+                    typ.val = L"text_object";
+                    break;
+                case SDK::TextPacketType::TEXT_OBJECT_ANNOUNCEMENT:
+                    typ.val = L"text_object_announcement";
+                    break;
+                }
 
-            PluginManager::Event::Value val { L"message" };
-            std::string* message = pkt->getMessage();
-            val.val = util::StrToWStr(message ? *message : "");
+                PluginManager::Event::Value val { L"message" };
+                std::string* message = pkt->getMessage();
+                val.val = util::StrToWStr(message ? *message : "");
 
-            PluginManager::Event::Value val2 { L"sender" };
-            std::string* sender = pkt->getAuthor();
-            val2.val = util::StrToWStr(sender ? *sender : "");
+                PluginManager::Event::Value val2 { L"sender" };
+                std::string* sender = pkt->getAuthor();
+                val2.val = util::StrToWStr(sender ? *sender : "");
 
-            PluginManager::Event::Value val3 { L"xuid" };
-            val3.val = util::StrToWStr(pkt->xboxUserId);
+                PluginManager::Event::Value val3 { L"xuid" };
+                val3.val = util::StrToWStr(pkt->xboxUserId);
 
-            PluginManager::Event::Value isChat { L"isChat" };
-            isChat.val =
-                (pkt->type == SDK::TextPacketType::CHAT || pkt->type == SDK::TextPacketType::RAW ||
-                 pkt->type == SDK::TextPacketType::SYSTEM_MESSAGE || pkt->type == SDK::TextPacketType::WHISPER ||
-                 pkt->type == SDK::TextPacketType::OBJECT_WHISPER || pkt->type == SDK::TextPacketType::ANNOUNCEMENT ||
-                 pkt->type == SDK::TextPacketType::TEXT_OBJECT_ANNOUNCEMENT);
+                PluginManager::Event::Value isChat { L"isChat" };
+                isChat.val =
+                    (pkt->type == SDK::TextPacketType::CHAT || pkt->type == SDK::TextPacketType::RAW ||
+                     pkt->type == SDK::TextPacketType::SYSTEM_MESSAGE || pkt->type == SDK::TextPacketType::WHISPER ||
+                     pkt->type == SDK::TextPacketType::OBJECT_WHISPER || pkt->type == SDK::TextPacketType::ANNOUNCEMENT ||
+                     pkt->type == SDK::TextPacketType::TEXT_OBJECT_ANNOUNCEMENT);
 
-            PluginManager::Event sEv { L"receive-chat", { typ, val, val2, val3, isChat }, true };
-            if (Latite::getPluginManager().dispatchEvent(sEv)) {
-                return;
+                PluginManager::Event sEv { PluginManager::EventType::ReceiveChat, { typ, val, val2, val3, isChat }, true };
+                if (Latite::getPluginManager().dispatchEvent(sEv)) {
+                    return;
+                }
             }
 
             ClientTextEvent ev { pkt };
@@ -181,19 +187,25 @@ void PacketHooks::PacketHandlerDispatcherInstance_handle(void* instance, void* n
             }
         } else if (packetId == SDK::PacketID::CHANGE_DIMENSION) {
             Latite::get().getNameTagCache().clearActorNameTags();
-            PluginManager::Event sEv { L"change-dimension", {}, false };
-            Latite::getPluginManager().dispatchEvent(sEv);
+            if (Latite::getPluginManager().hasListeners(PluginManager::EventType::ChangeDimension)) {
+                PluginManager::Event sEv { PluginManager::EventType::ChangeDimension, {}, false };
+                Latite::getPluginManager().dispatchEvent(sEv);
+            }
         } else if (packetId == SDK::PacketID::SET_SCORE) {
-            std::shared_ptr<SDK::SetScorePacket> pkt = std::static_pointer_cast<SDK::SetScorePacket>(packet);
+            if (Latite::getPluginManager().hasListeners(PluginManager::EventType::SetScore)) {
+                std::shared_ptr<SDK::SetScorePacket> pkt = std::static_pointer_cast<SDK::SetScorePacket>(packet);
 
-            PluginManager::Event::Value data { L"data" };
-            data.val = pkt->serialize();
+                PluginManager::Event::Value data { L"data" };
+                data.val = pkt->serialize();
 
-            PluginManager::Event sEv { L"set-score", { data }, false };
-            Latite::getPluginManager().dispatchEvent(sEv);
+                PluginManager::Event sEv { PluginManager::EventType::SetScore, { data }, false };
+                Latite::getPluginManager().dispatchEvent(sEv);
+            }
         } else if (packetId == SDK::PacketID::TRANSFER) {
-            PluginManager::Event sEv { L"transfer", {}, false };
-            Latite::getPluginManager().dispatchEvent(sEv);
+            if (Latite::getPluginManager().hasListeners(PluginManager::EventType::Transfer)) {
+                PluginManager::Event sEv { PluginManager::EventType::Transfer, {}, false };
+                Latite::getPluginManager().dispatchEvent(sEv);
+            }
         }
     }
 

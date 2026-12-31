@@ -46,8 +46,10 @@ void GenericHooks::MultiPlayerLevel__subTick(SDK::Level* level) {
     Latite::getEventing().dispatch(ev);
     Latite::getClientMessageQueue().doPrint(100);
 
-    PluginManager::Event sEv { L"world-tick", {}, false };
-    Latite::getPluginManager().dispatchEvent(sEv);
+    if (Latite::getPluginManager().hasListeners(PluginManager::EventType::WorldTick)) {
+        PluginManager::Event sEv { PluginManager::EventType::WorldTick, {}, false };
+        Latite::getPluginManager().dispatchEvent(sEv);
+    }
 
     MultiPlayerLevel__subTickHook->oFunc<decltype(&MultiPlayerLevel__subTick)>()(level);
 }
@@ -61,10 +63,10 @@ void* GenericHooks::ChatScreenController_sendChatMessage(void* controller, std::
     ChatEvent ev { message };
     if (Eventing::get().dispatch(ev)) return nullptr;
 
-    {
+    if (Latite::getPluginManager().hasListeners(PluginManager::EventType::SendChat)) {
         PluginManager::Event::Value val { L"message" };
         val.val = util::StrToWStr(message);
-        PluginManager::Event sev { L"send-chat", { val }, true };
+        PluginManager::Event sev { PluginManager::EventType::SendChat, { val }, true };
         if (Latite::getPluginManager().dispatchEvent(sev)) return nullptr;
     }
 
@@ -101,7 +103,7 @@ LRESULT GenericHooks::MainWindow__windowProcCallback(HWND hwnd, UINT msg, WPARAM
         const int key = wParam & 0xFF;
         const bool isDown = msg == WM_KEYDOWN;
 
-        {
+        if (Latite::getPluginManager().hasListeners(PluginManager::EventType::KeyPress)) {
             PluginManager::Event::Value val { L"isDown" };
             val.val = isDown;
 
@@ -116,7 +118,7 @@ LRESULT GenericHooks::MainWindow__windowProcCallback(HWND hwnd, UINT msg, WPARAM
             }
             val2.val = util::StrToWStr(str);
 
-            PluginManager::Event sEv { L"key-press", { val, val2, val3 }, true };
+            PluginManager::Event sEv { PluginManager::EventType::KeyPress, { val, val2, val3 }, true };
             if (Latite::getPluginManager().dispatchEvent(sEv)) return DefWindowProcW(hwnd, msg, wParam, lParam);
         }
 
@@ -136,7 +138,7 @@ bool GenericHooks::Mouse_processInputQueue(void* a1, void* a2, void* a3, void* a
         const auto button = it->action;
         const auto state = it->data;
 
-        if (button > 0) {
+        if (button > 0 && Latite::getPluginManager().hasListeners(PluginManager::EventType::Click)) {
             Vec2& mousePos = SDK::ClientInstance::get()->cursorPos;
 
             std::vector<PluginManager::Event::Value> values;
@@ -164,7 +166,7 @@ bool GenericHooks::Mouse_processInputQueue(void* a1, void* a2, void* a3, void* a
                 values.push_back(wheel);
             }
 
-            PluginManager::Event ev { L"click", values, true };
+            PluginManager::Event ev { PluginManager::EventType::Click, values, true };
             if (Latite::getPluginManager().dispatchEvent(ev)) {
                 it = mouse->inputs.erase(it);
                 continue;
@@ -230,8 +232,8 @@ void GenericHooks::ClientInputUpdateSystemInternal_tickUpdateClientInput(uintptr
                                                                          uintptr_t a13, uintptr_t a14, uintptr_t a15,
                                                                          uintptr_t a16, uintptr_t a17, uintptr_t a18) {
     SDK::MoveInputComponent* hand = SDK::ClientInstance::get()->getLocalPlayer()->getMoveInputComponent();
-    {
-        PluginManager::Event ev { L"pre-move", {}, true };
+    if (Latite::getPluginManager().hasListeners(PluginManager::EventType::PreMove)) {
+        PluginManager::Event ev { PluginManager::EventType::PreMove, {}, true };
 
         if (Latite::getPluginManager().dispatchEvent(ev)) {
             return;
@@ -251,8 +253,8 @@ void GenericHooks::ClientInputUpdateSystemInternal_tickUpdateClientInput(uintptr
         Eventing::get().dispatch(ev);
     }
 
-    {
-        PluginManager::Event ev { L"post-move", {}, false };
+    if (Latite::getPluginManager().hasListeners(PluginManager::EventType::PostMove)) {
+        PluginManager::Event ev { PluginManager::EventType::PostMove, {}, false };
 
         Latite::getPluginManager().dispatchEvent(ev);
     }
@@ -271,16 +273,16 @@ bool GenericHooks::Level_initialize(SDK::Level* obj, void* palette, void* settin
                                     uint64_t a6) {
     auto o =
         Level_initializeHook->oFunc<decltype(&Level_initialize)>()(obj, palette, settings, tickRange, experiments, a6);
-    if (obj->isClientSide()) {
-        PluginManager::Event ev { L"join-game", {}, false };
+    if (obj->isClientSide() && Latite::getPluginManager().hasListeners(PluginManager::EventType::JoinGame)) {
+        PluginManager::Event ev { PluginManager::EventType::JoinGame, {}, false };
         Latite::getPluginManager().dispatchEvent(ev);
     }
     return o;
 }
 
 void* GenericHooks::Level_startLeaveGame(SDK::Level* obj) {
-    if (obj->isClientSide()) {
-        PluginManager::Event ev { L"leave-game", {}, false };
+    if (obj->isClientSide() && Latite::getPluginManager().hasListeners(PluginManager::EventType::LeaveGame)) {
+        PluginManager::Event ev { PluginManager::EventType::LeaveGame, {}, false };
         Latite::getPluginManager().dispatchEvent(ev);
     }
 

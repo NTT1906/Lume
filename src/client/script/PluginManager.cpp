@@ -45,14 +45,14 @@ std::shared_ptr<JsPlugin> PluginManager::loadPlugin(std::wstring const& folderPa
     if (!myScript->load()) return nullptr;
     this->items.insert({ util::WStrToStr(myScript->getFolderName()), myScript });
 
-    if (run) {
+    if (run && hasListeners(EventType::LoadScript)) {
         Event::Value val { L"scriptName" };
         val.val = myScript->getName();
         Event::Value val2 { L"scriptVersion" };
         val2.val = myScript->getVersion();
         Event::Value val3 { L"scriptAuthor" };
         val3.val = myScript->getAuthor();
-        Event newEv { L"load-script", { val, val2, val3 }, false };
+        Event newEv { EventType::LoadScript, { val, val2, val3 }, false };
         dispatchEvent(newEv);
     }
     return myScript;
@@ -200,8 +200,10 @@ void PluginManager::runScriptingOperations() {
     }
 
     // drawing
-    Event ev { L"renderDX", {}, false };
-    dispatchEvent(ev);
+    if (hasListeners(EventType::RenderDX)) {
+        Event ev { EventType::RenderDX, {}, false };
+        dispatchEvent(ev);
+    }
 }
 
 std::expected<void, std::string> PluginManager::installScript(std::string const& inName) {
@@ -349,41 +351,24 @@ void PluginManager::init() {
 }
 
 void PluginManager::initListeners() {
-    eventListeners[L"world-tick"] = {};
-    eventListeners[L"join-game"] = {};
-    eventListeners[L"leave-game"] = {};
-    eventListeners[L"receive-chat"] = {};
-    eventListeners[L"title"] = {};
-    eventListeners[L"send-chat"] = {};
-    eventListeners[L"render2d"] = {};
-    eventListeners[L"renderDX"] = {};
-    eventListeners[L"attack"] = {};
-    eventListeners[L"key-press"] = {};
-    eventListeners[L"click"] = {};
-    eventListeners[L"render3d"] = {};
-    eventListeners[L"app-suspended"] = {};
-    eventListeners[L"load-script"] = {};
-    eventListeners[L"unload-script"] = {};
-    eventListeners[L"text-input"] = {};
-    eventListeners[L"transfer"] = {};
-    eventListeners[L"change-dimension"] = {};
-    eventListeners[L"pre-move"] = {};
-    eventListeners[L"post-move"] = {};
-    eventListeners[L"set-score"] = {};
-    eventListeners[L"modal-form-request"] = {};
+    for (auto& listeners : eventListeners) {
+        listeners.clear();
+    }
 }
 
 void PluginManager::unloadScript(std::shared_ptr<JsPlugin> ptr) {
-    Event::Value val { L"scriptName" };
-    val.name = L"scriptName";
-    val.val = ptr->getName();
-    Event newEv { L"unload-script", { val }, false };
-    dispatchEvent(newEv);
+    if (hasListeners(EventType::UnloadScript)) {
+        Event::Value val { L"scriptName" };
+        val.name = L"scriptName";
+        val.val = ptr->getName();
+        Event newEv { EventType::UnloadScript, { val }, false };
+        dispatchEvent(newEv);
+    }
 
-    for (auto& ev : this->eventListeners) {
-        if (ev.second.size() > 0) {
-            auto it = ev.second.begin();
-            while (it != ev.second.end()) {
+    for (auto& listeners : this->eventListeners) {
+        if (!listeners.empty()) {
+            auto it = listeners.begin();
+            while (it != listeners.end()) {
                 auto& scr = ptr->getScripts();
                 auto removeIt = std::remove_if(scr.begin(), scr.end(), [&](const auto& script) {
                     return !script || std::get<2>(*it) == script->getContext();
@@ -395,7 +380,7 @@ void PluginManager::unloadScript(std::shared_ptr<JsPlugin> ptr) {
                     Chakra::SetContext(ctx);
                     unsigned int refCount;
                     JS::JsRelease(std::get<1>(*it), &refCount);
-                    ev.second.erase(it);
+                    it = listeners.erase(it);
                 } else {
                     ++it;
                 }
@@ -455,110 +440,108 @@ JsPropertyIdRef PluginManager::getCachedPropertyId(JsContextRef ctx, std::wstrin
 }
 
 bool PluginManager::dispatchEvent(Event& ev) {
-    for (auto& lis : eventListeners) {
-        if (lis.first == ev.type) {
-            if (ev.isCancellable && !lis.second.empty()) {
-                Event::Value val {};
-                val.val = false;
-                val.name = L"cancel";
-                ev.values.push_back(val);
+    auto& listeners = eventListeners[static_cast<size_t>(ev.type)];
+    if (listeners.empty()) return false;
+
+    if (ev.isCancellable) {
+        Event::Value val {};
+        val.val = false;
+        val.name = L"cancel";
+        ev.values.push_back(val);
+    }
+
+    const bool hasEventObj = !ev.values.empty();
+    std::vector<std::pair<JsContextRef, JsValueRef>> contextObjects;
+    JsContextRef currentCtx = nullptr;
+
+    auto releaseContextObjects = [&]() {
+        for (auto& [objCtx, objRef] : contextObjects) {
+            if (currentCtx != objCtx) {
+                Chakra::SetContext(objCtx);
+                currentCtx = objCtx;
+            }
+            Chakra::Release(objRef);
+        }
+        contextObjects.clear();
+    };
+
+    for (auto& l : listeners) {
+        JsContextRef ctx = std::get<2>(l);
+        if (currentCtx != ctx) {
+            Chakra::SetContext(ctx);
+            currentCtx = ctx;
+        }
+
+        JsValueRef params[2] = {};
+        JS::JsGetUndefinedValue(&params[0]);
+
+        if (hasEventObj) {
+            JsValueRef eventObj = JS_INVALID_REFERENCE;
+            for (auto& [cachedCtx, cachedObj] : contextObjects) {
+                if (cachedCtx == ctx) {
+                    eventObj = cachedObj;
+                    break;
+                }
             }
 
-            const bool hasEventObj = !ev.values.empty();
-            std::vector<std::pair<JsContextRef, JsValueRef>> contextObjects;
-            JsContextRef currentCtx = nullptr;
+            if (eventObj == JS_INVALID_REFERENCE) {
+                JS::JsCreateObject(&eventObj);
+                JS::JsAddRef(eventObj, nullptr);
 
-            auto releaseContextObjects = [&]() {
-                for (auto& [objCtx, objRef] : contextObjects) {
-                    if (currentCtx != objCtx) {
-                        Chakra::SetContext(objCtx);
-                        currentCtx = objCtx;
+                for (auto& val : ev.values) {
+                    JsValueRef ref = JS_INVALID_REFERENCE;
+                    switch (val.val.index()) {
+                    case Event::Value::Bool: {
+                        JS::JsBoolToBoolean(std::get<bool>(val.val), &ref);
+                    } break;
+                    case Event::Value::Number: {
+                        JS::JsDoubleToNumber(std::get<double>(val.val), &ref);
+                    } break;
+                    case Event::Value::String: {
+                        JS::JsPointerToString(std::get<std::wstring>(val.val).c_str(),
+                                              std::get<std::wstring>(val.val).size(), &ref);
+                    } break;
+                    case Event::Value::EntityRef:
+
+                    {
+                        // TODO: Entity refs
+                    } break;
+                    default:
+                        releaseContextObjects();
+                        throw std::runtime_error("unknown value");
                     }
-                    Chakra::Release(objRef);
+                    JsPropertyIdRef idRef = getCachedPropertyId(ctx, val.name);
+                    JS::JsSetProperty(eventObj, idRef, ref, true);
+                    Chakra::Release(ref);
                 }
-                contextObjects.clear();
-            };
-
-            for (auto& l : lis.second) {
-                JsContextRef ctx = std::get<2>(l);
-                if (currentCtx != ctx) {
-                    Chakra::SetContext(ctx);
-                    currentCtx = ctx;
-                }
-
-                JsValueRef params[2] = {};
-                JS::JsGetUndefinedValue(&params[0]);
-
-                if (hasEventObj) {
-                    JsValueRef eventObj = JS_INVALID_REFERENCE;
-                    for (auto& [cachedCtx, cachedObj] : contextObjects) {
-                        if (cachedCtx == ctx) {
-                            eventObj = cachedObj;
-                            break;
-                        }
-                    }
-
-                    if (eventObj == JS_INVALID_REFERENCE) {
-                        JS::JsCreateObject(&eventObj);
-                        JS::JsAddRef(eventObj, nullptr);
-
-                        for (auto& val : ev.values) {
-                            JsValueRef ref = JS_INVALID_REFERENCE;
-                            switch (val.val.index()) {
-                            case Event::Value::Bool: {
-                                JS::JsBoolToBoolean(std::get<bool>(val.val), &ref);
-                            } break;
-                            case Event::Value::Number: {
-                                JS::JsDoubleToNumber(std::get<double>(val.val), &ref);
-                            } break;
-                            case Event::Value::String: {
-                                JS::JsPointerToString(std::get<std::wstring>(val.val).c_str(),
-                                                      std::get<std::wstring>(val.val).size(), &ref);
-                            } break;
-                            case Event::Value::EntityRef:
-
-                            {
-                                // TODO: Entity refs
-                            } break;
-                            default:
-                                releaseContextObjects();
-                                throw std::runtime_error("unknown value");
-                            }
-                            JsPropertyIdRef idRef = getCachedPropertyId(ctx, val.name);
-                            JS::JsSetProperty(eventObj, idRef, ref, true);
-                            Chakra::Release(ref);
-                        }
-                        contextObjects.emplace_back(ctx, eventObj);
-                    }
-                    params[1] = eventObj;
-                } else {
-                    params[1] = params[0];
-                }
-
-                JsValueRef ret = JS_INVALID_REFERENCE;
-
-                // int refc1 = Chakra::GetRefCount(l.first);
-                // int refc = Chakra::GetRefCount(params[1]);
-                handleErrors(Chakra::CallFunction(std::get<1>(l), params, 2, &ret));
-
-                bool cancelled = false;
-                if (ev.isCancellable) {
-                    JsValueRef cancelVal = JS_INVALID_REFERENCE;
-                    JS::JsGetProperty(params[1], getCachedPropertyId(ctx, L"cancel"), &cancelVal);
-                    cancelled = Chakra::GetBool(cancelVal);
-                }
-
-                Chakra::Release(ret);
-                // Chakra::Release(params[0]);
-
-                if (cancelled) {
-                    releaseContextObjects();
-                    return true;
-                }
+                contextObjects.emplace_back(ctx, eventObj);
             }
+            params[1] = eventObj;
+        } else {
+            params[1] = params[0];
+        }
+
+        JsValueRef ret = JS_INVALID_REFERENCE;
+
+        // int refc1 = Chakra::GetRefCount(l.first);
+        // int refc = Chakra::GetRefCount(params[1]);
+        handleErrors(Chakra::CallFunction(std::get<1>(l), params, 2, &ret));
+
+        bool cancelled = false;
+        if (ev.isCancellable) {
+            JsValueRef cancelVal = JS_INVALID_REFERENCE;
+            JS::JsGetProperty(params[1], getCachedPropertyId(ctx, L"cancel"), &cancelVal);
+            cancelled = Chakra::GetBool(cancelVal);
+        }
+
+        Chakra::Release(ret);
+        // Chakra::Release(params[0]);
+
+        if (cancelled) {
             releaseContextObjects();
-            break;
+            return true;
         }
     }
+    releaseContextObjects();
     return false;
 }

@@ -52,8 +52,43 @@ public:
     bool hasPermission(JsPlugin* script, Permission perm);
     static bool scriptingSupported();
 
+    enum class EventType : size_t {
+        WorldTick = 0,
+        JoinGame,
+        LeaveGame,
+        ReceiveChat,
+        Title,
+        SendChat,
+        Render2D,
+        RenderDX,
+        Attack,
+        KeyPress,
+        Click,
+        Render3D,
+        AppSuspended,
+        LoadScript,
+        UnloadScript,
+        TextInput,
+        Transfer,
+        ChangeDimension,
+        PreMove,
+        PostMove,
+        SetScore,
+        ModalFormRequest,
+        Count
+    };
+
+    static constexpr std::array<std::wstring_view, static_cast<size_t>(EventType::Count)> eventNames = {
+        L"world-tick",        L"join-game",       L"leave-game",  L"receive-chat",
+        L"title",             L"send-chat",       L"render2d",    L"renderDX",
+        L"attack",            L"key-press",       L"click",       L"render3d",
+        L"app-suspended",     L"load-script",     L"unload-script", L"text-input",
+        L"transfer",          L"change-dimension", L"pre-move",    L"post-move",
+        L"set-score",         L"modal-form-request",
+    };
+
     struct Event {
-        std::wstring type;
+        EventType type;
         struct Value {
             enum ValueType {
                 Number = 1,
@@ -76,16 +111,28 @@ public:
         bool cancel;
         bool isCancellable;
 
-        Event(const std::wstring& type, const std::vector<Value>& values, bool cancellable)
+        Event(EventType type, const std::vector<Value>& values, bool cancellable)
             : type(type)
             , values(values)
             , cancel(false)
             , isCancellable(cancellable) {}
     };
 
+    [[nodiscard]] bool hasListeners(EventType type) const noexcept {
+        return !eventListeners[static_cast<size_t>(type)].empty();
+    }
+
+    [[nodiscard]] static std::optional<EventType> findEventType(std::wstring_view name) noexcept {
+        for (size_t i = 0; i < eventNames.size(); ++i) {
+            if (eventNames[i] == name) return static_cast<EventType>(i);
+        }
+        return std::nullopt;
+    }
+
     bool dispatchEvent(Event& ev);
     void uninitialize();
-    std::unordered_map<std::wstring, std::vector<std::tuple<int, JsValueRef, JsContextRef>>> eventListeners;
+    std::array<std::vector<std::tuple<int, JsValueRef, JsContextRef>>, static_cast<size_t>(EventType::Count)>
+        eventListeners = {};
 
 private:
     JsPropertyIdRef getCachedPropertyId(JsContextRef ctx, std::wstring const& name);

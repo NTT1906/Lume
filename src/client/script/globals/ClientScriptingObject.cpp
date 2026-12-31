@@ -29,20 +29,19 @@ JsValueRef ClientScriptingObject::registerEventCallback(JsValueRef callee, bool 
     JS::JsStringToPointer(arguments[1], &myS, &sze);
     std::wstring wstr(myS);
 
-    for (auto& lis : Latite::getPluginManager().eventListeners) {
-        if (lis.first == wstr) {
-            JsContextRef ct;
-            JS::JsGetCurrentContext(&ct);
-            JS::JsAddRef(arguments[2], nullptr);
+    if (auto evType = PluginManager::findEventType(wstr)) {
+        auto& listeners = Latite::getPluginManager().eventListeners[static_cast<size_t>(*evType)];
+        JsContextRef ct;
+        JS::JsGetCurrentContext(&ct);
+        JS::JsAddRef(arguments[2], nullptr);
 
-            auto priority = Chakra::TryGet(arguments, argCount, 3);
-            lis.second.push_back({ priority ? Chakra::GetInt(priority) : 0, arguments[2], ct });
+        auto priority = Chakra::TryGet(arguments, argCount, 3);
+        listeners.push_back({ priority ? Chakra::GetInt(priority) : 0, arguments[2], ct });
 
-            std::ranges::sort(lis.second, [](auto& left, auto& right) {
-                return std::get<0>(left) > std::get<0>(right);
-            });
-            return undefined;
-        }
+        std::ranges::sort(listeners, [](auto& left, auto& right) {
+            return std::get<0>(left) > std::get<0>(right);
+        });
+        return undefined;
     }
 
     Chakra::ThrowError(L"Invalid event " + wstr);

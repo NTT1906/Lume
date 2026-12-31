@@ -83,10 +83,10 @@ int Keyboard::getMappedKey(std::string const& name) {
 
 void Keyboard::onChar(wchar_t ch, bool isChar) {
     bool cancel = false;
-    if (isChar) {
+    if (isChar && Latite::getPluginManager().hasListeners(PluginManager::EventType::TextInput)) {
         PluginManager::Event::Value val { L"characters" };
         val.val = std::wstring(1, ch);
-        PluginManager::Event sEv { L"text-input", { val }, true };
+        PluginManager::Event sEv { PluginManager::EventType::TextInput, { val }, true };
         cancel = Latite::getPluginManager().dispatchEvent(sEv);
     }
 

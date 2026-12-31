@@ -18,8 +18,9 @@ void __fastcall ScreenViewHooks::setupAndRender(SDK::ScreenView* view, void* ctx
     RenderLayerEvent ev { view, reinterpret_cast<SDK::MinecraftUIRenderContext*>(ctx) };
     Eventing::get().dispatch(ev);
 
-    if (view->visualTree->rootControl->name == "debug_screen") {
-        PluginManager::Event ev { L"render2d", {}, false };
+    if (view->visualTree->rootControl->name == "debug_screen" &&
+        Latite::getPluginManager().hasListeners(PluginManager::EventType::Render2D)) {
+        PluginManager::Event ev { PluginManager::EventType::Render2D, {}, false };
         Latite::getPluginManager().dispatchEvent(ev);
     }
 

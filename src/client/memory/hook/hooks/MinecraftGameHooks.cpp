@@ -15,8 +15,8 @@ namespace {
         _updateHook->oFunc<decltype(&updateImpl)>()(game);
         UpdateEvent ev {};
 
-        {
-            PluginManager::Event sev { L"renderDX", {}, false };
+        if (Latite::getPluginManager().hasListeners(PluginManager::EventType::RenderDX)) {
+            PluginManager::Event sev { PluginManager::EventType::RenderDX, {}, false };
             Latite::getPluginManager().dispatchEvent(sev);
         }
 
