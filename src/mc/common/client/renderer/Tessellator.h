@@ -19,6 +19,7 @@ namespace SDK {
         bool& isNoColor();
 
         void vertex(float x, float y, float z = 0.f);
+        void tex(float u, float v);
         void begin(Primitive fmt, int numVertices);
         void color(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
         void color(float r = 1.f, float g = 1.f, float b = 1.f, float a = 1.f);

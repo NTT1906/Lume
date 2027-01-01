@@ -16,7 +16,12 @@ namespace SDK {
 
         // TODO: construct own materials
         static MaterialPtr* getUIColor();
+        static MaterialPtr* getUIText();
         static MaterialPtr* getUITextureAndColor();
+        static MaterialPtr* getNameTag();
+        static MaterialPtr* getNameTagDepthTested();
+        static MaterialPtr* getNameTagText();
+        static MaterialPtr* getNameTagTextDepthTested();
         static std::shared_ptr<MaterialPtr> createMaterial(const HashedString& name);
         static MaterialPtr* getSelectionBoxMaterial();
         static MaterialPtr* getSelectionOverlayMaterial();

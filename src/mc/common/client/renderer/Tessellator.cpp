@@ -21,6 +21,14 @@ void SDK::Tessellator::vertex(float x, float y, float z) {
     reinterpret_cast<void (*)(Tessellator*, float, float, float)>(Signatures::Tessellator_vertex.result)(this, x, y, z);
 }
 
+void SDK::Tessellator::tex(float u, float v) {
+    // Verified in 1.26.70 (inlined Tessellator::tex @ 0x145FA2B26 and Tessellator::vertex @ 0x142211EC0)
+    hat::member_at<float>(this, 0x18C) = u;
+    hat::member_at<float>(this, 0x190) = v;
+    hat::member_at<bool>(this, 0x194) = true;
+    if (!isFormatFixed()) this->getEnabledFields()[4] = true;
+}
+
 void SDK::Tessellator::begin(Primitive fmt, int numVertices) {
     reinterpret_cast<void (*)(Tessellator*, int, Primitive, int, bool)>(Signatures::Tessellator_begin.result)(
         this, 0, fmt, numVertices, false); // buildFaceData

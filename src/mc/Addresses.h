@@ -420,6 +420,22 @@ public:
                                                        },
                                                         "56 57 48 83 EC ? 48 89 CE B9 ? ? ? ? FF 15"_sig,
                                                         "AppPlatformGDK_releaseMouse" };
+
+    inline static SigImpl TextureGroup_uploadTexture {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 56 57 48 81 EC A0 00 00 00 48 8D AC 24 80 00 00 00 48 C7 45 18 FE FF FF FF 48 89 D6 48 89 CF 48 8D 05 ? ? ? ? 48 89 45 00 48 C7 45 08 00 00 00 00 48 8D 4D A8 4C 89 45 10 4C 89 C2 41 B0 01 E8"_sig,
+        "TextureGroup::uploadTexture"
+    };
+
+    inline static SigImpl ResourceLocation_ctor {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "41 57 41 56 41 55 41 54 56 57 53 48 83 EC 20 C7"_sig,
+        "ResourceLocation::ResourceLocation"
+    };
 };
 
 // after adding sigs here, add them in latite.cpp

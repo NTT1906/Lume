@@ -7,9 +7,34 @@ SDK::MaterialPtr* SDK::MaterialPtr::getUIColor() {
     return uiFillColorMaterial.get();
 }
 
+SDK::MaterialPtr* SDK::MaterialPtr::getUIText() {
+    static auto uiTextMaterial = createMaterial(HashedString("ui_text"));
+    return uiTextMaterial.get();
+}
+
 SDK::MaterialPtr* SDK::MaterialPtr::getUITextureAndColor() {
     static auto uiTexturedMaterial = createMaterial(HashedString("ui_textured"));
     return uiTexturedMaterial.get();
+}
+
+SDK::MaterialPtr* SDK::MaterialPtr::getNameTag() {
+    static auto material = createMaterial(HashedString("name_tag_with_backface"));
+    return material.get();
+}
+
+SDK::MaterialPtr* SDK::MaterialPtr::getNameTagDepthTested() {
+    static auto material = createMaterial(HashedString("name_tag_depth_tested_with_backface"));
+    return material.get();
+}
+
+SDK::MaterialPtr* SDK::MaterialPtr::getNameTagText() {
+    static auto material = createMaterial(HashedString("name_tag_text_with_backface"));
+    return material.get();
+}
+
+SDK::MaterialPtr* SDK::MaterialPtr::getNameTagTextDepthTested() {
+    static auto material = createMaterial(HashedString("name_text_depth_tested_with_backface"));
+    return material.get();
 }
 
 SDK::MaterialPtr* SDK::MaterialPtr::getSelectionBoxMaterial() {
