@@ -7,6 +7,12 @@
 #include "client/Latite.h"
 
 namespace {
+    uint64_t steadyMs() noexcept {
+        return static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+                .count());
+    }
+
     const char* commandQueueTypeName(D3D12_COMMAND_LIST_TYPE type) noexcept {
         switch (type) {
         case D3D12_COMMAND_LIST_TYPE_DIRECT:
@@ -100,6 +106,7 @@ void Renderer::setCommandQueue(ID3D12CommandQueue* queue) {
 
 bool Renderer::init(IDXGISwapChain* chain) {
     if (!shouldInit.load(std::memory_order_acquire)) return false;
+    const uint64_t tInit0 = steadyMs();
 
     if (!chain) {
         Logger::Warn("Renderer init called with a null swap chain");
@@ -231,7 +238,11 @@ bool Renderer::init(IDXGISwapChain* chain) {
 
         UINT on12Flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
 #ifdef LATITE_DEBUG
-        on12Flags |= D3D11_CREATE_DEVICE_DEBUG;
+        // Creating a D3D11 debug device on top of the game's D3D12 device is slow and not needed
+        // for normal debugging; enable it explicitly with LUME_D3D11_DEBUG when needed.
+        if (std::getenv("LUME_D3D11_DEBUG")) {
+            on12Flags |= D3D11_CREATE_DEVICE_DEBUG;
+        }
 #endif
 
         HRESULT on12Hr = createD3D11On12Device(on12Flags);
@@ -275,8 +286,10 @@ bool Renderer::init(IDXGISwapChain* chain) {
         Logger::Fatal("Renderer init failed: no D3D11 device was created");
         return false;
     }
+    const uint64_t tDevice = steadyMs();
 
     createDeviceIndependentResources();
+    const uint64_t tIndep = steadyMs();
 
     HRESULT dxgiHr = d3dDevice->QueryInterface(dxgiDevice.ReleaseAndGetAddressOf());
     if (FAILED(dxgiHr) || !dxgiDevice) {
@@ -348,8 +361,12 @@ bool Renderer::init(IDXGISwapChain* chain) {
     hasInit.store(true, std::memory_order_release);
     firstInit = true;
 
+    const uint64_t tBeforeEvent = steadyMs();
     RendererInitEvent ev {};
     Eventing::get().dispatch(ev);
+    Logger::Info("[timing] renderer init {} ms (device={} dWrite/d2d/wic={} d2dTargets={} rendererInitEvent={})",
+                 steadyMs() - tInit0, tDevice - tInit0, tIndep - tDevice, tBeforeEvent - tIndep,
+                 steadyMs() - tBeforeEvent);
 
     return true;
 }

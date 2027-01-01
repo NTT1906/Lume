@@ -381,6 +381,7 @@ void TestCustomFont::rebuildGlyphCache(std::wstring const& text, std::wstring co
 
 void TestCustomFont::rebuildTexturedCache(std::wstring const& text, std::wstring const& fontName, int resPx, int align,
                                           void* textureGroup) {
+    const auto t0 = std::chrono::steady_clock::now();
     cachedTexText = text;
     cachedTexFontName = fontName;
     cachedTexResPx = resPx;
@@ -474,8 +475,9 @@ void TestCustomFont::rebuildTexturedCache(std::wstring const& text, std::wstring
     using UploadFn = void* (*)(void*, void*, CgImageBuffer*);
     cachedBedrockTex = reinterpret_cast<UploadFn>(Signatures::TextureGroup_uploadTexture.result)(textureGroup, resLoc,
                                                                                                  &img);
-    Logger::Info("TestCustomFont: uploaded '{}' ({}x{}) -> {}", resName, cachedTexW, cachedTexH,
-                 cachedBedrockTex ? "OK" : "NULL");
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    Logger::Info("TestCustomFont: uploaded '{}' ({}x{}) -> {} ({} ms)", resName, cachedTexW, cachedTexH,
+                 cachedBedrockTex ? "OK" : "NULL", ms);
 }
 
 void TestCustomFont::onRender3d(Event& evG) {

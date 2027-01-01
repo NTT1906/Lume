@@ -72,6 +72,12 @@ namespace {
 
     bool hasInjected = false;
 
+    uint64_t steadyMs() noexcept {
+        return static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+                .count());
+    }
+
     struct DllMainCall {
         HINSTANCE hinstDLL;
         DWORD fdwReason;
@@ -81,10 +87,14 @@ namespace {
     DWORD WINAPI ejectThread(LPVOID module) {
         // Disable hooks off the render thread first, drain any in-flight hooks, then uninitialize MinHook
         // and call FreeLibraryAndExitThread without blocking the render thread or holding the OS loader lock.
+        const uint64_t t0 = steadyMs();
         Latite::getHooks().disable();
-        std::this_thread::sleep_for(250ms);
+        const uint64_t t1 = steadyMs();
+        std::this_thread::sleep_for(150ms);
         MH_Uninitialize();
         LatiteTemp::cleanup();
+        const uint64_t t2 = steadyMs();
+        Logger::Info("[timing] ejectThread: disable={} ms sleep+uninit={} ms", t1 - t0, t2 - t1);
         FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
     }
 
@@ -135,6 +145,7 @@ LATITE_EXPORT const char* LatiteGetSupportedMinecraftVersion(uint32_t index) noe
 
 DWORD __stdcall startThreadImpl(HINSTANCE dll) {
     BEGIN_ERROR_HANDLER
+    const uint64_t tStart = steadyMs();
     // Needed for Logger
     new (messageSinkBuf) ClientMessageQueue;
     new (eventing) Eventing();
@@ -145,6 +156,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
     std::filesystem::create_directory(util::GetLatitePath() / "Assets");
     LatiteTemp::cleanup();
     Logger::Setup();
+    const uint64_t tLogger = steadyMs();
 
 #ifdef LATITE_CRASH_REPORTING
     DebugExceptionHandler::Install();
@@ -192,6 +204,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
     Latite::get().dllInst = dll;
     // ... init assets
     Latite::get().initL10n();
+    const uint64_t tL10n = steadyMs();
 
     Logger::Info("Resolving signatures..");
 
@@ -315,6 +328,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
     new (scriptMgrBuf) PluginManager();
     new (rendererBuf) Renderer();
     new (assetsBuf) Assets();
+    const uint64_t tConstruct = steadyMs();
 
     {
         struct SigCacheHeader {
@@ -385,6 +399,8 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         bool cacheDirty = !cacheValid;
         size_t cacheHits = 0;
 
+        // Serial: parallelising the (already cached) verification showed no measurable gain and
+        // competes with the game's threads.
         for (size_t i = 0; i < sigList.size(); ++i) {
             auto& entry = sigList[i];
             if (!entry.first->mod) continue;
@@ -442,9 +458,12 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         Logger::Info("Resolved {} signatures ({} dead, {} cached)", sigCount, deadCount, cacheHits);
 #endif
     }
+    const uint64_t tSigs = steadyMs();
 
     MH_Initialize();
     new (hooks) LatiteHooks();
+    HookRuntime::logHookCreateStats();
+    const uint64_t tHooks = steadyMs();
 
     new (keyboardBuf) Keyboard();
 
@@ -453,9 +472,15 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
     while (!SDK::ClientInstance::get()) {
         std::this_thread::sleep_for(10ms);
     }
+    const uint64_t tWait = steadyMs();
 
     Latite::get().initialize(dll);
+    const uint64_t tInit = steadyMs();
 
+    Logger::Info("[timing] startup: logger={} l10n={} construct={} sigs={} hooksCreate={} waitGame={} initialize={} "
+                 "total={} ms",
+                 tLogger - tStart, tL10n - tLogger, tConstruct - tL10n, tSigs - tConstruct, tHooks - tSigs, tWait - tHooks,
+                 tInit - tWait, tInit - tStart);
     Logger::Info("Initialized Lume Client");
     return 0ul;
     END_ERROR_HANDLER
@@ -500,6 +525,7 @@ BOOL WINAPI DllMainImpl(HINSTANCE hinstDLL, // handle to DLL module
             Latite::getConfigManager().saveCurrentConfig();
         }
 
+        const uint64_t tDetach = steadyMs();
         Latite::getKeyboard().~Keyboard();
         Latite::getModuleManager().~ModuleManager();
         Latite::getClientMessageQueue().~ClientMessageQueue();
@@ -521,6 +547,7 @@ BOOL WINAPI DllMainImpl(HINSTANCE hinstDLL, // handle to DLL module
 
         hasInjected = false;
         Logger::Info("Lume Client detached.");
+        Logger::Info("[timing] dll detach destructors {} ms", steadyMs() - tDetach);
 
 #ifdef LATITE_CRASH_REPORTING
         DebugExceptionHandler::Uninstall();
@@ -644,11 +671,13 @@ void Latite::completeEjectFromRenderThread() noexcept {
         return;
     }
 
+    const uint64_t tEject = steadyMs();
     if (Latite::getRenderer().hasInitialized()) {
         this->releaseDeferredD2DResources();
         Latite::getAssets().unloadAll();
         Latite::getRenderer().shutdownForEject();
     }
+    Logger::Info("[timing] eject render-thread cleanup {} ms", steadyMs() - tEject);
 
     if (!this->unloadStarted.exchange(true, std::memory_order_acq_rel)) {
         CloseHandle(CreateThread(nullptr, 0, ejectThread, dllInst, 0, nullptr));
@@ -688,8 +717,10 @@ void Latite::initialize(HINSTANCE hInst) {
     Latite::getEventing().listen<MouseReleaseEvent, &Latite::onMouseRelease>(this, 2);
 
     Logger::Info("Initialized Hooks");
+    const uint64_t tHooksEnable = steadyMs();
     getHooks().enable();
     Logger::Info("Enabled Hooks");
+    Logger::Info("[timing] hooks enable {} ms", steadyMs() - tHooksEnable);
 
     // doesn't work, maybe it's stored somewhere else too
     // if (SDK::internalVers < SDK::V1_20) {
@@ -698,6 +729,7 @@ void Latite::initialize(HINSTANCE hInst) {
 }
 
 void Latite::threadsafeInit() {
+    const uint64_t tInit0 = steadyMs();
     this->gameThreadId = std::this_thread::get_id();
     // TODO: latite beta only
     // if (SDK::ClientInstance::get()->minecraftGame->xuid.size() > 0) wnd->postXUID();
@@ -713,10 +745,13 @@ void Latite::threadsafeInit() {
 #endif
 
     SetWindowTextW(SDK::GameCore::get()->hwnd, ws.c_str());
+    const uint64_t tTitle = steadyMs();
     Latite::getPluginManager().loadPrerunScripts();
+    const uint64_t tScripts = steadyMs();
     Logger::Info("Loaded startup scripts");
 
     Latite::getConfigManager().applyModuleConfig();
+    const uint64_t tCfg = steadyMs();
 
     Latite::getRenderer().setShouldInit();
 
@@ -725,6 +760,8 @@ void Latite::threadsafeInit() {
     Latite::getNotifications().push(
         util::FormatWString(LocalizeString::get("client.intro.menubutton"),
                             { util::StrToWStr(util::KeyToString(Latite::get().getMenuKey().value)) }));
+    Logger::Info("[timing] threadsafeInit {} ms (title={} scripts={} moduleConfig={})", steadyMs() - tInit0,
+                 tTitle - tInit0, tScripts - tTitle, tCfg - tScripts);
 }
 
 static void setModuleBlocked(std::string_view moduleName, bool shouldBlock) {
@@ -1039,11 +1076,13 @@ void Latite::onUpdate(Event& evGeneric) {
 
     if (this->shouldEject.load(std::memory_order_acquire)) {
         if (!this->mainThreadEjectCleanupComplete.load(std::memory_order_acquire)) {
+            const uint64_t tEject = steadyMs();
             Latite::getScreenManager().shutdownForEject();
             Latite::getConfigManager().saveCurrentConfig();
             Latite::getModuleManager().shutdownForEject();
             Latite::getPluginManager().unloadAll();
             this->mainThreadEjectCleanupComplete.store(true, std::memory_order_release);
+            Logger::Info("[timing] eject main-thread cleanup {} ms", steadyMs() - tEject);
         }
 
         if (!Latite::getRenderer().hasInitialized()) {

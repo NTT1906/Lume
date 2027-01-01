@@ -8,6 +8,11 @@
 
 using func_ptr_t = void*;
 
+namespace HookRuntime {
+    // Logs the accumulated hook creation time (MinHook + table swaps) and resets the counters.
+    void logHookCreateStats();
+}
+
 class Hook {
 private:
     void* funcPtr;

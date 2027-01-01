@@ -4,6 +4,12 @@
 #include "pch.h"
 
 namespace {
+    uint64_t steadyMs() noexcept {
+        return static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+                .count());
+    }
+
     typedef HRESULT(WINAPI* CreateSwapChainForHWND_t)(IDXGIFactory2*, IUnknown*, HWND, const DXGI_SWAP_CHAIN_DESC1*,
                                                       const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*, IDXGIOutput*,
                                                       IDXGISwapChain1**);
@@ -163,6 +169,7 @@ HRESULT __stdcall DXHooks::CommandQueue_ExecuteCommandLists(ID3D12CommandQueue* 
 
 DXHooks::DXHooks()
     : HookGroup("DirectX") {
+    const uint64_t tStart = steadyMs();
     ComPtr<IDXGIFactory> factory;
     ComPtr<IDXGISwapChain> swapChain;
     ComPtr<IDXGIAdapter> adapter;
@@ -210,6 +217,7 @@ DXHooks::DXHooks()
     auto hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, lvl, 2, D3D11_SDK_VERSION,
                                             &swapChainDesc, swapChain.GetAddressOf(), device.GetAddressOf(),
                                             &featureLevel, dctx.GetAddressOf());
+    const uint64_t tDevice11 = steadyMs();
 
     uintptr_t* vftable = *reinterpret_cast<uintptr_t**>(swapChain.Get());
     uintptr_t* cqueueVftable = nullptr;
@@ -227,6 +235,7 @@ DXHooks::DXHooks()
             cqueueVftable = *reinterpret_cast<uintptr_t**>(cqueue.Get());
         }
     }
+    const uint64_t tDevice12 = steadyMs();
 
     DestroyWindow(hWnd);
     UnregisterClassW(L"dummywnd", Latite::get().dllInst);
@@ -235,7 +244,6 @@ DXHooks::DXHooks()
     if (SUCCEEDED(factory.As(&factory2))) {
         void** vtable = *(void***)factory2.Get();
         MH_CreateHook(vtable[15], DXHooks::CreateSwapChainForHWNDHook, (void**)&origCreateSwapChain);
-        MH_EnableHook(vtable[15]);
     }
 
     PresentHook = addHook(vftable[8], SwapChain_Present, "IDXGISwapChain::Present");
@@ -249,8 +257,10 @@ DXHooks::DXHooks()
     if (cqueueVftable)
         ExecuteCommandListsHook =
             addHook(cqueueVftable[10], CommandQueue_ExecuteCommandLists, "ID3D12CommandQueue::executeCommandLists");
-    PresentHook->enable();
-    ResizeBuffersHook->enable();
-    ResizeBuffers3Hook->enable();
-    if (cqueueVftable) ExecuteCommandListsHook->enable();
+
+    // NOTE: these hooks are deliberately not enabled here. Enabling them one by one made MinHook
+    // suspend/resume every thread in the process once per hook (4-5 freezes during injection).
+    // LatiteHooks::enable() enables all of them in a single MH_EnableHook(MH_ALL_HOOKS) pass.
+    Logger::Info("[timing] DXHooks ctor {} ms (device11={} device12={} hooks={})", steadyMs() - tStart,
+                 tDevice11 - tStart, tDevice12 - tDevice11, steadyMs() - tDevice12);
 }
