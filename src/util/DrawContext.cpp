@@ -183,10 +183,12 @@ void D2DUtil::fillRoundedRectangle(RectF const& rect, ID2D1Brush* cbrush, float 
 
 void D2DUtil::drawGaussianBlur(float intensity) {
     ID2D1Effect* gaussianBlurEffect = Latite::getRenderer().getBlurEffect();
+    if (!gaussianBlurEffect) return;
 
     // maybe we might not need to flush if we dont draw anything before clickgui?
     ctx->Flush();
     auto bitmap = Latite::getRenderer().getBlurBitmap();
+    if (!bitmap) return;
     gaussianBlurEffect->SetInput(0, bitmap);
     gaussianBlurEffect->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, intensity);
     gaussianBlurEffect->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
@@ -200,9 +202,10 @@ void D2DUtil::drawGaussianBlur(float intensity) {
 
 void D2DUtil::drawGaussianBlur(ID2D1Bitmap1* bmp, float intensity) {
     ID2D1Effect* gaussianBlurEffect = Latite::getRenderer().getBlurEffect();
+    if (!gaussianBlurEffect || !bmp) return;
 
     ctx->Flush();
-    Latite::getRenderer().getCopiedBitmap(bmp);
+    if (!Latite::getRenderer().getCopiedBitmap(bmp)) return;
     gaussianBlurEffect->SetInput(0, bmp);
     gaussianBlurEffect->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, intensity);
     gaussianBlurEffect->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);

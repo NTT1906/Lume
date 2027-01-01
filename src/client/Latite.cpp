@@ -1199,8 +1199,24 @@ void Latite::onRendererInit(Event&) {
     getAssets().unloadAll(); // should be safe even if we didn't load resources yet
     getAssets().loadAll();
 
+    ID2D1DeviceContext* d2dCtx = getRenderer().getDeviceContext();
+    if (!d2dCtx) return;
+
     this->hudBlurBitmap = getRenderer().getCopiedBitmap();
-    getRenderer().getDeviceContext()->CreateEffect(CLSID_D2D1GaussianBlur, gaussianBlurEffect.GetAddressOf());
+    if (!this->hudBlurBitmap) {
+        Logger::Warn("HUD blur bitmap unavailable during renderer init");
+        this->gaussianBlurEffect = nullptr;
+        this->hudBlurBrush = nullptr;
+        return;
+    }
+
+    HRESULT effectHr = d2dCtx->CreateEffect(CLSID_D2D1GaussianBlur, gaussianBlurEffect.GetAddressOf());
+    if (FAILED(effectHr) || !gaussianBlurEffect) {
+        Logger::Warn("Failed to create HUD blur effect: hr=0x{:08X}", static_cast<unsigned>(effectHr));
+        this->gaussianBlurEffect = nullptr;
+        this->hudBlurBrush = nullptr;
+        return;
+    }
 
     gaussianBlurEffect->SetInput(0, hudBlurBitmap.Get());
     gaussianBlurEffect->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION,
@@ -1208,7 +1224,11 @@ void Latite::onRendererInit(Event&) {
     gaussianBlurEffect->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
     gaussianBlurEffect->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, D2D1_GAUSSIANBLUR_OPTIMIZATION_SPEED);
 
-    getRenderer().getDeviceContext()->CreateBitmapBrush(hudBlurBitmap.Get(), this->hudBlurBrush.GetAddressOf());
+    HRESULT brushHr = d2dCtx->CreateBitmapBrush(hudBlurBitmap.Get(), this->hudBlurBrush.GetAddressOf());
+    if (FAILED(brushHr) || !hudBlurBrush) {
+        Logger::Warn("Failed to create HUD blur brush: hr=0x{:08X}", static_cast<unsigned>(brushHr));
+        this->hudBlurBrush = nullptr;
+    }
 }
 
 void Latite::onRendererCleanup(Event& ev) {

@@ -1,5 +1,6 @@
 #pragma once
 #include "util/DxUtil.h"
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <vector>
@@ -32,6 +33,32 @@ public:
     int64_t d3dPerf;
 
 private:
+    [[nodiscard]] ID2D1Bitmap1* currentRenderTarget() const {
+        if (!swapChain4 || !d2dCtx || renderTargets.empty()) return nullptr;
+        const UINT idx = swapChain4->GetCurrentBackBufferIndex();
+        if (idx >= renderTargets.size()) return nullptr;
+        return renderTargets[idx];
+    }
+
+    static bool clampCopyRect(d2d::Rect const& rc, D2D1_SIZE_U bitmapSize, D2D1_POINT_2U& pt, D2D1_RECT_U& urc) {
+        if (bitmapSize.width == 0 || bitmapSize.height == 0) return false;
+
+        const float maxW = static_cast<float>(bitmapSize.width);
+        const float maxH = static_cast<float>(bitmapSize.height);
+        const float left = std::clamp(rc.left, 0.f, maxW);
+        const float top = std::clamp(rc.top, 0.f, maxH);
+        const float right = std::clamp(rc.right, 0.f, maxW);
+        const float bottom = std::clamp(rc.bottom, 0.f, maxH);
+        if (right <= left || bottom <= top) return false;
+
+        urc = D2D1::RectU(static_cast<UINT32>(left), static_cast<UINT32>(top), static_cast<UINT32>(right),
+                          static_cast<UINT32>(bottom));
+        if (urc.right <= urc.left || urc.bottom <= urc.top) return false;
+
+        pt = D2D1::Point2U(urc.left, urc.top);
+        return true;
+    }
+
     bool isDX11 = false;
 
     std::wstring fontFamily = L"Segoe UI";
@@ -182,70 +209,79 @@ public:
 
     [[nodiscard]] IDWriteFactory* getDWriteFactory() { return dWriteFactory.Get(); }
 
+    // Returns a borrowed pointer to the internal blur buffer, or nullptr on failure.
     [[nodiscard]] ID2D1Bitmap1* getCopiedBitmap() {
-        auto idx = swapChain4->GetCurrentBackBufferIndex();
-        ID2D1Bitmap1* myBitmap = this->renderTargets[idx];
-        ID2D1Bitmap1* newBitmap = blurBuffers[0];
+        ID2D1Bitmap1* myBitmap = currentRenderTarget();
+        if (!myBitmap || blurBuffers.empty() || !blurBuffers[0]) return nullptr;
 
-        D2D1_SIZE_U bitmapSize = myBitmap->GetPixelSize();
-        D2D1_PIXEL_FORMAT pixelFormat = myBitmap->GetPixelFormat();
+        ID2D1Bitmap1* newBitmap = blurBuffers[0];
         if (!hasCopiedBitmap) {
-            newBitmap->CopyFromBitmap(nullptr, myBitmap, nullptr);
+            if (FAILED(newBitmap->CopyFromBitmap(nullptr, myBitmap, nullptr))) return nullptr;
             hasCopiedBitmap = true;
         }
         return newBitmap;
     }
 
+    // Returns a new owned bitmap (caller must Release), or nullptr on failure.
     [[nodiscard]] ID2D1Bitmap1* copyCurrentBitmap() {
-        auto idx = swapChain4->GetCurrentBackBufferIndex();
-        ID2D1Bitmap1* myBitmap = this->renderTargets[idx];
-        ID2D1Bitmap1* newBitmap;
+        ID2D1Bitmap1* myBitmap = currentRenderTarget();
+        if (!myBitmap) return nullptr;
 
         D2D1_SIZE_U bitmapSize = myBitmap->GetPixelSize();
         D2D1_PIXEL_FORMAT pixelFormat = myBitmap->GetPixelFormat();
 
+        ID2D1Bitmap1* newBitmap = nullptr;
         HRESULT hr = d2dCtx->CreateBitmap(bitmapSize, nullptr, 0,
                                           D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, pixelFormat), &newBitmap);
-        if (SUCCEEDED(hr)) {
-            newBitmap->CopyFromBitmap(nullptr, myBitmap, nullptr);
+        if (FAILED(hr) || !newBitmap) return nullptr;
+
+        hr = newBitmap->CopyFromBitmap(nullptr, myBitmap, nullptr);
+        if (FAILED(hr)) {
+            SafeRelease(&newBitmap);
+            return nullptr;
         }
         return newBitmap;
     }
 
+    // Returns a new owned bitmap (caller must Release), or nullptr on failure.
     [[nodiscard]] ID2D1Bitmap1* getCopiedBitmap(d2d::Rect const& rc) {
-        auto idx = swapChain4->GetCurrentBackBufferIndex();
-        ID2D1Bitmap1* myBitmap = this->renderTargets[idx];
-        ID2D1Bitmap1* newBitmap;
+        ID2D1Bitmap1* myBitmap = currentRenderTarget();
+        if (!myBitmap) return nullptr;
 
         D2D1_SIZE_U bitmapSize = myBitmap->GetPixelSize();
-        D2D1_PIXEL_FORMAT pixelFormat = myBitmap->GetPixelFormat();
+        D2D1_POINT_2U pt {};
+        D2D1_RECT_U urc {};
+        if (!clampCopyRect(rc, bitmapSize, pt, urc)) return nullptr;
 
+        D2D1_PIXEL_FORMAT pixelFormat = myBitmap->GetPixelFormat();
+        ID2D1Bitmap1* newBitmap = nullptr;
         HRESULT hr = d2dCtx->CreateBitmap(bitmapSize, nullptr, 0,
                                           D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, pixelFormat), &newBitmap);
-        if (SUCCEEDED(hr)) {
-            auto pt = D2D1::Point2U((UINT32)rc.left, (UINT32)rc.top);
-            auto urc = D2D1::RectU((UINT32)rc.left, (UINT32)rc.top, (UINT32)rc.right, (UINT32)rc.bottom);
-            newBitmap->CopyFromBitmap(&pt, myBitmap, &urc);
+        if (FAILED(hr) || !newBitmap) return nullptr;
+
+        hr = newBitmap->CopyFromBitmap(&pt, myBitmap, &urc);
+        if (FAILED(hr)) {
+            SafeRelease(&newBitmap);
+            return nullptr;
         }
         return newBitmap;
     }
 
-    [[nodiscard]] void getCopiedBitmap(ID2D1Bitmap1*& bmp, d2d::Rect const& rc) {
-        auto idx = swapChain4->GetCurrentBackBufferIndex();
-        ID2D1Bitmap1* myBitmap = this->renderTargets[idx];
+    bool getCopiedBitmap(ID2D1Bitmap1*& bmp, d2d::Rect const& rc) {
+        ID2D1Bitmap1* myBitmap = currentRenderTarget();
+        if (!myBitmap || !bmp) return false;
 
-        D2D1_SIZE_U bitmapSize = myBitmap->GetPixelSize();
-        D2D1_PIXEL_FORMAT pixelFormat = myBitmap->GetPixelFormat();
+        D2D1_POINT_2U pt {};
+        D2D1_RECT_U urc {};
+        if (!clampCopyRect(rc, myBitmap->GetPixelSize(), pt, urc)) return false;
 
-        auto pt = D2D1::Point2U((UINT32)rc.left, (UINT32)rc.top);
-        auto urc = D2D1::RectU((UINT32)rc.left, (UINT32)rc.top, (UINT32)rc.right, (UINT32)rc.bottom);
-        bmp->CopyFromBitmap(&pt, myBitmap, &urc);
+        return SUCCEEDED(bmp->CopyFromBitmap(&pt, myBitmap, &urc));
     }
 
-    [[nodiscard]] void getCopiedBitmap(ID2D1Bitmap1*& bmp) {
-        auto idx = swapChain4->GetCurrentBackBufferIndex();
-        ID2D1Bitmap1* myBitmap = this->renderTargets[idx];
-        bmp->CopyFromBitmap(nullptr, myBitmap, nullptr);
+    bool getCopiedBitmap(ID2D1Bitmap1*& bmp) {
+        ID2D1Bitmap1* myBitmap = currentRenderTarget();
+        if (!myBitmap || !bmp) return false;
+        return SUCCEEDED(bmp->CopyFromBitmap(nullptr, myBitmap, nullptr));
     }
 
     [[nodiscard]] ID2D1Effect*& getShadowEffect() { return *shadowEffect.GetAddressOf(); }

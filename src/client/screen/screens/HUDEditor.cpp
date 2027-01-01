@@ -59,11 +59,10 @@ void HUDEditor::onRender(Event& ev) {
         // cut out stuff, for movable scoreboard and paperdoll in future
 
         for (auto& control : maskRects) {
-            auto bmp = Latite::getRenderer().getCopiedBitmap(control);
+            ComPtr<ID2D1Bitmap1> bmp(Latite::getRenderer().getCopiedBitmap(control));
+            if (!bmp.Get()) continue;
 
-            dc.ctx->DrawBitmap(bmp);
-
-            bmp->Release();
+            dc.ctx->DrawBitmap(bmp.Get());
         }
         Latite::getRenderer().getDeviceContext()->Flush();
 

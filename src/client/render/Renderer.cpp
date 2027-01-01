@@ -345,18 +345,32 @@ bool Renderer::init(IDXGISwapChain* chain) {
     createDeviceDependentResources();
 
     // blur buffers
-    blurBuffers = { 0 };
+    for (auto& mb : this->blurBuffers) {
+        SafeRelease(&mb);
+    }
+    blurBuffers.clear();
+    hasCopiedBitmap = false;
 
     auto idx = swapChain4->GetCurrentBackBufferIndex();
-    ID2D1Bitmap1* myBitmap = this->renderTargets[idx];
-    ID2D1Bitmap1* bmp;
-    D2D1_SIZE_U bitmapSize = myBitmap->GetPixelSize();
-    D2D1_PIXEL_FORMAT pixelFormat = myBitmap->GetPixelFormat();
+    if (idx < renderTargets.size() && renderTargets[idx]) {
+        ID2D1Bitmap1* myBitmap = this->renderTargets[idx];
+        ID2D1Bitmap1* bmp = nullptr;
+        D2D1_SIZE_U bitmapSize = myBitmap->GetPixelSize();
+        D2D1_PIXEL_FORMAT pixelFormat = myBitmap->GetPixelFormat();
 
-    ThrowIfFailed(d2dCtx->CreateBitmap(bitmapSize, nullptr, 0,
-                                       D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, pixelFormat), &bmp));
-    this->blurBuffers[0] = bmp;
-    this->hasCopiedBitmap = true;
+        HRESULT blurHr = d2dCtx->CreateBitmap(
+            bitmapSize, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, pixelFormat), &bmp);
+        if (FAILED(blurHr) || !bmp) {
+            Logger::Warn("Renderer init: failed to create blur buffer: hr=0x{:08X}", static_cast<unsigned>(blurHr));
+        } else {
+            this->blurBuffers.push_back(bmp);
+            // Do not trigger a copy during RendererInitEvent; the backbuffer is not acquired for
+            // D3D11On12 use outside Renderer::render(). The first RenderOverlay frame copies it.
+            this->hasCopiedBitmap = true;
+        }
+    } else {
+        Logger::Warn("Renderer init: current render target unavailable for blur buffer creation");
+    }
 
     hasInit.store(true, std::memory_order_release);
     firstInit = true;
@@ -427,6 +441,7 @@ void Renderer::render() {
 
     if (!hasInit.load(std::memory_order_acquire)) return;
 
+    this->hasCopiedBitmap = false;
     auto idx = swapChain4->GetCurrentBackBufferIndex();
     if (gameDevice12) {
         d3d11On12Device->AcquireWrappedResources(&d3d11Targets[idx], 1);
@@ -445,7 +460,6 @@ void Renderer::render() {
     }
 
     d3dCtx->Flush();
-    this->hasCopiedBitmap = false;
 }
 
 void Renderer::releaseAllResources(bool flush, bool indep, bool dispatchCleanup) {
