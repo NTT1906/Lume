@@ -134,12 +134,9 @@ target_compile_definitions(Latite PRIVATE
         $<$<CONFIG:Debug>:LATITE_DEBUG>
         $<$<CONFIG:Debug>:LATITE_CRASH_REPORTING>
         $<$<CONFIG:Release>:LATITE_RELEASE>
-        $<$<CONFIG:Release>:LATITE_CRASH_REPORTING>
         $<$<CONFIG:RelWithDebInfo>:LATITE_RELEASE>
-        $<$<CONFIG:RelWithDebInfo>:LATITE_CRASH_REPORTING>
         $<$<CONFIG:MinSizeRel>:LATITE_RELEASE>
         $<$<CONFIG:Nightly>:LATITE_NIGHTLY>
-        $<$<CONFIG:Nightly>:LATITE_CRASH_REPORTING>
 )
 
 # Compile options

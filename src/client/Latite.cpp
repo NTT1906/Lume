@@ -79,8 +79,9 @@ namespace {
     };
 
     DWORD WINAPI ejectThread(LPVOID module) {
-        // Wait for any in-flight hooks on other threads to finish before uninitializing MinHook
-        // and calling FreeLibraryAndExitThread, avoiding sleep/I/O under the OS loader lock.
+        // Disable hooks off the render thread first, drain any in-flight hooks, then uninitialize MinHook
+        // and call FreeLibraryAndExitThread without blocking the render thread or holding the OS loader lock.
+        Latite::getHooks().disable();
         std::this_thread::sleep_for(250ms);
         MH_Uninitialize();
         LatiteTemp::cleanup();
@@ -629,8 +630,6 @@ void Latite::completeEjectFromRenderThread() noexcept {
         Latite::getAssets().unloadAll();
         Latite::getRenderer().shutdownForEject();
     }
-
-    Latite::getHooks().disable();
 
     if (!this->unloadStarted.exchange(true, std::memory_order_acq_rel)) {
         CloseHandle(CreateThread(nullptr, 0, ejectThread, dllInst, 0, nullptr));
