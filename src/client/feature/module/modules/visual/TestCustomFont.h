@@ -89,6 +89,9 @@ private:
     int cachedTexH = 0;
     std::vector<uint8_t> cachedRgba;
     void* cachedBedrockTex = nullptr;
+    // PackChanger::resourceGeneration() observed when the texture was uploaded; a resource reload
+    // rebuilds the texture groups and drops our upload, so it has to be re-uploaded.
+    uint32_t cachedTexGeneration = 0;
 
     // Custom uploaded font (.ttf / .otf loaded privately via AddFontResourceExW)
     mutable std::mutex customFontMutex;

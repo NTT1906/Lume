@@ -10,6 +10,7 @@
 #include "client/event/events/MouseReleaseEvent.h"
 #include "client/screen/ScreenManager.h"
 #include "client/feature/module/modules/visual/Xray.h"
+#include "client/feature/module/modules/misc/PackChanger.h"
 #include "mc/common/client/game/GameCore.h"
 #include "mc/common/client/game/MouseDevice.h"
 
@@ -470,6 +471,11 @@ void* GenericHooks::hkBlockTryGetComponent(SDK::Block* block) {
 }
 
 void GenericHooks::hkRenderChunkBuilderBuild(void* a1, uint64_t a2, void* a3, int a4, char a5, void* a6) {
+    PackChanger::buildBarrierEnter();
+    struct BarrierExit {
+        ~BarrierExit() { PackChanger::buildBarrierExit(); }
+    } barrierExit;
+
     if (Xray::isChunkXrayActive()) {
         tlsInChunkMesh = true;
         RenderChunkBuilderBuildHook->oFunc<decltype(&hkRenderChunkBuilderBuild)>()(a1, a2, a3, 1, a5, a6);

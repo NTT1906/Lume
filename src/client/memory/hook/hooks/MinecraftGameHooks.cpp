@@ -5,6 +5,7 @@
 #include "client/event/Eventing.h"
 #include "client/script/PluginManager.h"
 #include "client/Latite.h"
+#include "client/feature/module/modules/misc/PackChanger.h"
 
 namespace {
     std::shared_ptr<Hook> onDeviceLostHook;
@@ -21,6 +22,7 @@ namespace {
         }
 
         Eventing::get().dispatch(ev);
+        PackChanger::onGameUpdate(game);
         END_ERROR_HANDLER
     }
 

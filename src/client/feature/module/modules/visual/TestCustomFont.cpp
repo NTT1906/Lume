@@ -3,6 +3,7 @@
 #include "client/Latite.h"
 #include "client/event/events/PreRenderLevelEvent.h"
 #include "client/event/events/RenderOverlayEvent.h"
+#include "client/feature/module/modules/misc/PackChanger.h"
 #include "client/render/Renderer.h"
 #include "mc/common/client/game/ClientInstance.h"
 #include "mc/common/client/game/FontRepository.h"
@@ -541,8 +542,10 @@ void TestCustomFont::onRender3d(Event& evG) {
         if (!texGroup) return;
 
         if (cachedTexText != text || cachedTexFontName != fontName || cachedTexResPx != resPx ||
-            cachedTexAlign != align || !cachedBedrockTex) {
+            cachedTexAlign != align || !cachedBedrockTex ||
+            cachedTexGeneration != PackChanger::resourceGeneration()) {
             rebuildTexturedCache(text, fontName, resPx, align, texGroup);
+            cachedTexGeneration = PackChanger::resourceGeneration();
         }
         if (!cachedBedrockTex || cachedTexW <= 0 || cachedTexH <= 0) return;
 

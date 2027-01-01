@@ -12,10 +12,11 @@
 #include "hooks/PacketHooks.h"
 #include "hooks/PlayerHooks.h"
 #include "hooks/CustomSkinPickerHooks.h"
+#include "hooks/PackChangerHooks.h"
 
 class LatiteHooks final : public StaticManager<HookGroup, GenericHooks, LevelRendererHooks, OptionHooks, DXHooks,
                                                PlayerHooks, MinecraftGameHooks, RenderControllerHooks, ScreenViewHooks,
-                                               PacketHooks, CustomSkinPickerHooks> {
+                                               PacketHooks, CustomSkinPickerHooks, PackChangerHooks> {
 public:
     LatiteHooks();
     ~LatiteHooks();

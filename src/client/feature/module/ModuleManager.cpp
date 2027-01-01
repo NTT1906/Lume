@@ -8,6 +8,7 @@
 #include "modules/misc/CommandShortcuts.h"
 #include "modules/misc/DiscordPresence.h"
 #include "modules/misc/SkinStealer.h"
+#include "modules/misc/PackChanger.h"
 
 #include "modules/game/Zoom.h"
 #include "modules/game/CinematicCamera.h"
@@ -98,6 +99,7 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<WAILA>());
     this->items.push_back(std::make_shared<DirectionHud>());
     this->items.push_back(std::make_shared<SkinStealer>());
+    this->items.push_back(std::make_shared<PackChanger>());
 
     for (auto& mod : items) {
         mod->onInit();

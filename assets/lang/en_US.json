@@ -568,6 +568,8 @@
         "client.module.noHurtCam.desc": "Disables camera shake when hurt.",
         "client.module.skinStealer.name": "Skin Stealer",
         "client.module.skinStealer.desc": "Opens a menu for saving player skins from the current player list.",
+        "client.module.packChanger.name": "PackChanger",
+        "client.module.packChanger.desc": "Reloads resource packs in-world without leaving the game.",
         "client.screen.skinStealer.playerCount.one": "{} player found",
         "client.screen.skinStealer.playerCount.many": "{} players found",
         "client.screen.skinStealer.openFolder.name": "Open Folder",

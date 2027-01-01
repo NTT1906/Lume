@@ -5,6 +5,7 @@
 #include "client/event/events/RenderLevelEvent.h"
 #include "client/render/Renderer.h"
 #include "client/Latite.h"
+#include "client/feature/module/modules/misc/PackChanger.h"
 
 namespace {
     std::shared_ptr<Hook> renderLevelHook;
@@ -12,6 +13,9 @@ namespace {
 
 void LevelRendererHooks::LevelRenderer_renderLevel(SDK::LevelRenderer* lvl, SDK::ScreenContext* scn, void* unk) {
     SDK::ScreenContext::instance3d = scn;
+
+    // Resource reload in flight: skip the world pass instead of drawing half-rebuilt atlases.
+    if (PackChanger::isWorldRenderSuppressed()) return;
 
     if (Latite::getPluginManager().hasListeners(PluginManager::EventType::Render3D)) {
         PluginManager::Event ev { PluginManager::EventType::Render3D, {}, true };

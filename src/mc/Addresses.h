@@ -460,6 +460,159 @@ public:
         "E8 ? ? ? ? 48 8B 1B 48 39 FB 75 ? 48 8B 06"_sig,
         "RenderChunkCoordinator::_setAllDirty"
     };
+
+    // PackChanger hooks and helpers
+    inline static SigImpl BlockGraphics_getForBlock {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "56 48 83 EC ? 48 89 CE 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 ? 48 C7 44 24 ? 00 00 00 00 48 8D 44 24"_sig,
+        "BlockGraphics::getForBlock"
+    };
+
+    inline static SigImpl ResourcePackManager__composeFullStack {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 56 57 53 48 83 EC ? 48 8D 6C 24 ? 48 C7 45 ? FE FF FF FF 48 89 CE 48 8B B9 ? ? ? ? 48 8B 1F 48 39 FB 74 ?"_sig,
+        "ResourcePackManager::_composeFullStack"
+    };
+
+    inline static SigImpl MinecraftGame__finishReloadingResources__FinalizeLoad {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 85 ? ? ? ? ? ? ? ? 48 89 8D ? ? ? ? 48 8B 71"_sig,
+        "MinecraftGame::_finishReloadingResources::_FinalizeLoad"
+    };
+
+    inline static SigImpl GeneralSettingsScreenController__GeneralSettingsScreenController {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 44 89 CE 44 88 85 ? ? ? ? 49 89 CE 0F 57 C0 0F 29 85 ? ? ? ? 48 8B 42 08 48 85 C0 48 89 95 ? ? ? ? 74 ?"_sig,
+        "GeneralSettingsScreenController::GeneralSettingsScreenController"
+    };
+
+    inline static SigImpl ClientInstance_isPreGame {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "48 83 EC 28 48 8B 01 48 8B 80 ? ? ? ? FF 15 ? ? ? ? 48 85 C0 0F 94 C0"_sig,
+        "ClientInstance::isPreGame"
+    };
+
+    inline static SigImpl LevelRendererPlayer__frameUpdate {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 45 ? 0F 29 7D ? 0F 29 75 ? 48 C7 45 ? FE FF FF FF 48 83 B9 ? ? ? ? 00"_sig,
+        "LevelRendererPlayer::frameUpdate"
+    };
+
+    inline static SigImpl MinecraftGame__reloadResourcesScheduler {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 08 05 00 00 48 8D AC 24 ? ? ? ? 48 C7 85 ? ? ? ? ? ? ? ? 44 89 C3 48 89 D7 48 89 CE 48 8B 0D"_sig,
+        "MinecraftGame::_reloadResourcesScheduler"
+    };
+
+    inline static SigImpl MinecraftGame__ResourcePackManagerListener__canComposeFullStack {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 45 ? FE FF FF FF 48 89 CE 48 81 C1 70 FF FF FF"_sig,
+        "MinecraftGame::ResourcePackManagerListener::canComposeFullStack"
+    };
+
+    inline static SigImpl GeneralSettingsScreenController__setGlobalStack {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 45 ? FE FF FF FF 44 88 4D ? 44 88 45 ? 48 89 55"_sig,
+        "GeneralSettingsScreenController::_setGlobalStack"
+    };
+
+    inline static SigImpl GeneralSettingsScreenController__setGlobalStack_operator {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 48 89 D6 48 89 CF 48 8B 4A 20"_sig,
+        "GeneralSettingsScreenController::_setGlobalStack::operator()"
+    };
+
+    inline static SigImpl SettingsScreenController__handleMenuExitButton {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "56 57 48 83 EC 58 48 8B 71 ? 48 8B BE ? ? ? ? 48 8B 4F"_sig,
+        "SettingsScreenController::_handleMenuExitButton"
+    };
+
+    inline static SigImpl LevelRendererCamera__preDimensionChanged {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 56 57 53 48 83 EC ? 48 8D 6C 24 ? 48 C7 45 ? FE FF FF FF 48 89 D7 48 89 CE 48 8B 89 90 09 00 00"_sig,
+        "LevelRendererCamera::preDimensionChanged"
+    };
+
+    inline static SigImpl MinecraftGame__ReloadResources__BlockGraphicsTask {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 45 ? FE FF FF FF 48 89 CE 48 8B 7A ? 48 8B 0D ? ? ? ? 48 8B 01 48 8B 40 10 B2 4E FF 15 ? ? ? ?"_sig,
+        "MinecraftGame::ReloadResources::BlockGraphicsTask"
+    };
+
+    inline static SigImpl MinecraftGame__onResumeWaitReloadTextures {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 56 56 57 53 48 83 EC ? 48 8D 6C 24 ? 48 C7 45 ? FE FF FF FF 0F 57 C0 0F 29 45 ? 48 8B 81 ? ? ? ? 48 85 C0 74 ? F0 FF 40 08"_sig,
+        "MinecraftGame::onResumeWaitReloadTextures"
+    };
+
+    inline static SigImpl MinecraftGame__onResumeReloadTexturesAtlas {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 48 89 CE 0F 57 C0 0F 29 85 ? ? ? ? 48 8B 81 D0 06 00 00 48 85 C0 74 ? F0 FF 40 08 4C 8B BE D0 06 00 00 EB ? 45 31 FF 4C 8B B6 C8 06 00 00"_sig,
+        "MinecraftGame::onResumeReloadTexturesAtlas"
+    };
+
+    inline static SigImpl MinecraftGame__onResumeQueueReloadActors {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "41 56 56 57 53 48 83 EC ? 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 ? 48 8B 91 A8 06 00 00 B8 01 00 00 00 48 85 D2 74 ? 48 83 7A 40 00"_sig,
+        "MinecraftGame::onResumeQueueReloadActors"
+    };
+
+    inline static SigImpl MinecraftGame__onResumeWaitReloadActors {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 45 00 FE FF FF FF 48 89 CE 48 8B 89 A8 06 00 00 B8 01 00 00 00 48 85 C9 0F 84 ? ? ? ? 48 83 79 40 00 0F 85 ? ? ? ? 48 83 BE 38 07 00 00 00"_sig,
+        "MinecraftGame::onResumeWaitReloadActors"
+    };
+
+    inline static SigImpl MinecraftGame__onResumeWaitReloadTexturesAtlas {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 56 53 48 83 EC ? 48 8D 6C 24 ? 48 C7 45 ? FE FF FF FF 48 8B 91 A8 06 00 00 B8 01 00 00 00 48 85 D2 0F 84 ? ? ? ? 48 83 7A 40 00 0F 85 ? ? ? ? 48 8B 01 48 8B 40 58 48 8D 55 ? FF 15 ? ? ? ? 48 8B 45 ? 48 85 C0 75 ? 48 8B 05 ? ? ? ? C7 00 DE C0 AD DE 48 8B 45 ? 80 38 00 75 ? 48 8B 05 ? ? ? ? C7 00 DE C0 AD DE 48 8B 4D ? BA 06 00 00 00 E8"_sig,
+        "MinecraftGame::onResumeWaitReloadTexturesAtlas"
+    };
+
+    inline static SigImpl ClientInstance__getTopScene {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 56 57 53 48 83 EC ? 48 8D 6C 24 ? 48 C7 45 ? FE FF FF FF 48 89 CE 48 8B 01 48 8B 80 40 04 00 00 FF 15 ? ? ? ? 84 C0 0F 84 ? ? ? ? 48 8B 06 48 8B 80 60 06 00 00"_sig,
+        "ClientInstance::getTopScene"
+    };
 };
 
 // after adding sigs here, add them in latite.cpp

@@ -9,6 +9,7 @@
 #include "hooks/RenderControllerHooks.h"
 #include "hooks/ScreenViewHooks.h"
 #include "hooks/PacketHooks.h"
+#include "hooks/PackChangerHooks.h"
 #include "MinHook.h"
 #include <vhook/vtable_hook.h>
 
