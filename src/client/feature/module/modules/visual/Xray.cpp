@@ -8,17 +8,35 @@
 #include "mc/common/client/renderer/Tessellator.h"
 #include "client/event/events/GammaEvent.h"
 #include "client/memory/hook/hooks/OptionHooks.h"
+#include <atomic>
+#include <string_view>
 
 namespace {
     constexpr int MAX_BLOCKS_PER_FRAME = 50'000;
     constexpr int minWorldY = -64;
     constexpr int maxWorldY = 320;
 
+    std::atomic<bool> gChunkXrayEnabled { false };
+    std::atomic<bool> gChunkXrayOres { true };
+    std::atomic<bool> gChunkXrayChests { false };
+
     // HashedString is { int64_t hash; std::string string; ... }. We read the
     // std::string by reference (no copy/alloc) to avoid allocating a string for
     // every scanned block. Only the short name is used, e.g. deepslate_diamond_ore.
     std::string const& legacyShortName(SDK::BlockLegacy* legacy) {
         return *reinterpret_cast<std::string const*>(reinterpret_cast<uintptr_t const*>(&legacy->name) + 1);
+    }
+
+    constexpr bool isOreName(std::string_view name) noexcept {
+        if (name.starts_with("minecraft:")) name.remove_prefix(10);
+        return name.ends_with("_ore") || name == "ancient_debris" || name == "nether_quartz_ore" ||
+               name == "gilded_blackstone";
+    }
+
+    constexpr bool isChestName(std::string_view name) noexcept {
+        if (name.starts_with("minecraft:")) name.remove_prefix(10);
+        return name == "chest" || name == "trapped_chest" || name == "ender_chest" || name == "copper_chest" ||
+               name == "barrel" || name.ends_with("shulker_box");
     }
 
     void addFace(SDK::Tessellator* tess, Vec3 const& origin, Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
@@ -43,12 +61,85 @@ namespace {
 Xray::Xray()
     : Module("Xray", LocalizeString::get("client.module.xray.name"),
              LocalizeString::get("client.module.xray.desc"), GAME) {
-    addSliderSetting("radius", L"Radius", L"Distance around the player to scan for target blocks.", radius,
+    mode.addEntry({ mode_chunk, L"Chunk", L"Hide non-target blocks directly during chunk meshing." });
+    mode.addEntry({ mode_box, L"Box ESP", L"Scan nearby blocks and draw wireframe boxes." });
+    addEnumSetting("mode", L"Mode", L"Xray rendering method.", mode);
+    addSliderSetting("radius", L"Radius", L"Distance around the player to scan in Box ESP mode.", radius,
                      IntValue(8), IntValue(64), IntValue(8));
     addSetting("ores", L"Ores", L"Show ore blocks and ancient debris.", ores);
-    addSetting("chests", L"Chests", L"Show chests through the world.", chests);
+    addSetting("chests", L"Chests", L"Show chests/containers through the world.", chests);
     listen<RenderLevelEvent>(static_cast<EventListenerFunc>(&Xray::onRenderLevel));
     listen<GammaEvent>(static_cast<EventListenerFunc>(&Xray::onGamma));
+}
+
+bool Xray::isChunkXrayActive() noexcept {
+    return gChunkXrayEnabled.load(std::memory_order_acquire);
+}
+
+bool Xray::shouldShowBlockInChunkMesh(SDK::Block* block) noexcept {
+    if (!block) return false;
+    auto* legacy = block->legacyBlock;
+    if (!legacy) return false;
+
+    std::string const& name = legacyShortName(legacy);
+    if (name.empty()) return false;
+
+    if (gChunkXrayOres.load(std::memory_order_relaxed) && isOreName(name)) return true;
+    if (gChunkXrayChests.load(std::memory_order_relaxed) && isChestName(name)) return true;
+    return false;
+}
+
+void Xray::rebuildAllChunks() noexcept {
+    const uintptr_t fnRebuild = Signatures::RenderChunkCoordinator__setAllDirty.result;
+    if (!fnRebuild) {
+        Logger::Warn("Xray: RenderChunkCoordinator::_setAllDirty signature not resolved!");
+        return;
+    }
+
+    auto* client = SDK::ClientInstance::get();
+    if (!client || !client->levelRenderer) {
+        Logger::Warn("Xray: client or levelRenderer is null");
+        return;
+    }
+
+    // Verified in 1.26.70 (@ 0x141251CCD):
+    // levelRenderer + 0x30 is a std::list head; each node + 0x18 holds the RenderChunkCoordinator pointer.
+    auto* head = *reinterpret_cast<uintptr_t**>(reinterpret_cast<uintptr_t>(client->levelRenderer) + 0x30);
+    if (!head) {
+        Logger::Warn("Xray: levelRenderer+0x30 list head is null");
+        return;
+    }
+
+    using RebuildFn = void (*)(uintptr_t, uint8_t, uint8_t);
+    auto rebuild = reinterpret_cast<RebuildFn>(fnRebuild);
+    int count = 0;
+    for (auto* node = reinterpret_cast<uintptr_t*>(head[0]); node && node != head;
+         node = reinterpret_cast<uintptr_t*>(node[0])) {
+        if (node[3]) {
+            rebuild(node[3], 0, 0);
+            ++count;
+        }
+    }
+    Logger::Info("Xray: rebuildAllChunks marked {} coordinators dirty (active={})", count, isChunkXrayActive());
+}
+
+void Xray::syncChunkState() {
+    const int curMode = mode.getSelectedKey();
+    const bool curOres = std::get<BoolValue>(ores);
+    const bool curChests = std::get<BoolValue>(chests);
+
+    const bool changed = (curMode != lastChunkMode) || (curOres != lastChunkOres) || (curChests != lastChunkChests);
+    lastChunkMode = curMode;
+    lastChunkOres = curOres;
+    lastChunkChests = curChests;
+
+    gChunkXrayOres.store(curOres, std::memory_order_relaxed);
+    gChunkXrayChests.store(curChests, std::memory_order_relaxed);
+    gChunkXrayEnabled.store(curMode == mode_chunk, std::memory_order_release);
+
+    if (changed) {
+        rebuildAllChunks();
+    }
 }
 
 void Xray::applySmoothLighting() {
@@ -66,15 +157,28 @@ void Xray::applySmoothLighting() {
 
 void Xray::onEnable() {
     applySmoothLighting();
+    lastChunkMode = mode.getSelectedKey();
+    lastChunkOres = std::get<BoolValue>(ores);
+    lastChunkChests = std::get<BoolValue>(chests);
+    gChunkXrayOres.store(lastChunkOres, std::memory_order_relaxed);
+    gChunkXrayChests.store(lastChunkChests, std::memory_order_relaxed);
+    gChunkXrayEnabled.store(lastChunkMode == mode_chunk, std::memory_order_release);
+    if (lastChunkMode == mode_chunk) {
+        rebuildAllChunks();
+    }
 }
 
 void Xray::onDisable() {
+    const bool wasChunk = gChunkXrayEnabled.exchange(false, std::memory_order_acq_rel);
     if (smoothLightingOverridden && smoothLighting) *smoothLighting = previousSmoothLighting;
     smoothLighting = nullptr;
     smoothLightingOverridden = false;
     scanning = false;
     found.clear();
     pending.clear();
+    if (wasChunk) {
+        rebuildAllChunks();
+    }
 }
 
 void Xray::onGamma(Event& genericEvent) {
@@ -188,6 +292,8 @@ void Xray::renderFound(RenderLevelEvent& event) {
 
 void Xray::onRenderLevel(Event& genericEvent) {
     applySmoothLighting();
+    syncChunkState();
+    if (mode.getSelectedKey() == mode_chunk) return;
 
     auto& event = reinterpret_cast<RenderLevelEvent&>(genericEvent);
     auto* client = SDK::ClientInstance::get();

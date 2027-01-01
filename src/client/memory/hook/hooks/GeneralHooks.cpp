@@ -9,6 +9,7 @@
 #include "PlayerHooks.h"
 #include "client/event/events/MouseReleaseEvent.h"
 #include "client/screen/ScreenManager.h"
+#include "client/feature/module/modules/visual/Xray.h"
 #include "mc/common/client/game/GameCore.h"
 #include "mc/common/client/game/MouseDevice.h"
 
@@ -39,6 +40,9 @@ namespace {
     std::shared_ptr<Hook> BaseActorRenderer_renderTextHook;
     std::shared_ptr<Hook> AppPlatformGDK_releaseMouseHook;
     std::shared_ptr<Hook> ForwardSoundSubtitleHook;
+    std::shared_ptr<Hook> BlockTryGetComponentHook;
+    std::shared_ptr<Hook> RenderChunkBuilderBuildHook;
+    thread_local bool tlsInChunkMesh = false;
 }
 
 void GenericHooks::MultiPlayerLevel__subTick(SDK::Level* level) {
@@ -443,6 +447,38 @@ void GenericHooks::hkForwardSoundSubtitle(void* screenModel, std::string const& 
     ForwardSoundSubtitleHook->oFunc<decltype(&hkForwardSoundSubtitle)>()(screenModel, subtitle, direction, isOwnSound);
 }
 
+void* GenericHooks::hkBlockTryGetComponent(SDK::Block* block) {
+    if (tlsInChunkMesh && Xray::isChunkXrayActive() && !Xray::shouldShowBlockInChunkMesh(block)) {
+        // Fake block component layout verified in 1.26.70:
+        //   comp+0x08 -> fakeHead (head->next = fakeNode)
+        //   comp+0x10 -> 1 (non-empty map so it skips the al = 5 fallback)
+        //   fakeNode+0x6C -> 14 (0x0E = hidden/skip render layer)
+        static alignas(16) uint8_t fakeNode[0x80] {};
+        static void* fakeHead[2] { fakeNode, fakeNode };
+        static alignas(16) uint64_t fakeComponent[16] {};
+        static const bool initOnce = []() {
+            fakeNode[0x6C] = 14;
+            fakeComponent[0] = 0x3F800000; // 1.0f max_load_factor
+            fakeComponent[1] = reinterpret_cast<uint64_t>(&fakeHead);
+            fakeComponent[2] = 1; // mapSize = 1
+            return true;
+        }();
+        (void)initOnce;
+        return fakeComponent;
+    }
+    return BlockTryGetComponentHook->oFunc<decltype(&hkBlockTryGetComponent)>()(block);
+}
+
+void GenericHooks::hkRenderChunkBuilderBuild(void* a1, uint64_t a2, void* a3, int a4, char a5, void* a6) {
+    if (Xray::isChunkXrayActive()) {
+        tlsInChunkMesh = true;
+        RenderChunkBuilderBuildHook->oFunc<decltype(&hkRenderChunkBuilderBuild)>()(a1, a2, a3, 1, a5, a6);
+        tlsInChunkMesh = false;
+        return;
+    }
+    RenderChunkBuilderBuildHook->oFunc<decltype(&hkRenderChunkBuilderBuild)>()(a1, a2, a3, a4, a5, a6);
+}
+
 GenericHooks::GenericHooks()
     : HookGroup("General") {
     // LoadLibraryAHook = addHook(reinterpret_cast<uintptr_t>(&::LoadLibraryW), hkLoadLibraryW);
@@ -502,4 +538,8 @@ GenericHooks::GenericHooks()
                                               hkAppPlatformGDK_releaseMouse, "AppPlatform::releaseMouse");
     ForwardSoundSubtitleHook = addHook(Signatures::ClientInstanceScreenModel_forwardSoundSubtitle.result,
                                        hkForwardSoundSubtitle, "ClientInstanceScreenModel::forwardSoundSubtitle");
+    BlockTryGetComponentHook = addHook(Signatures::Block_tryGetComponent.result, hkBlockTryGetComponent,
+                                       "Block::tryGetComponent");
+    RenderChunkBuilderBuildHook = addHook(Signatures::RenderChunkBuilder_build.result, hkRenderChunkBuilderBuild,
+                                          "RenderChunkBuilder::build");
 }

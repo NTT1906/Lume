@@ -266,6 +266,9 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         MVSIG(AppPlatformGDK_releaseMouse),
         MVSIG(TextureGroup_uploadTexture),
         MVSIG(ResourceLocation_ctor),
+        MVSIG(Block_tryGetComponent),
+        MVSIG(RenderChunkBuilder_build),
+        MVSIG(RenderChunkCoordinator__setAllDirty),
         MVSIG(Misc::Platform_GameCore),
         MVSIG(Misc::mouseDevice),
     };

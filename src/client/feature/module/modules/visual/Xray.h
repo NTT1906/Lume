@@ -4,6 +4,8 @@
 #include "client/event/events/RenderLevelEvent.h"
 #include "util/LMath.h"
 #include <climits>
+#include <cstdint>
+#include <unordered_set>
 #include <vector>
 
 class Xray final : public Module {
@@ -15,6 +17,10 @@ public:
     void onRenderLevel(Event& event);
     void onGamma(Event& event);
 
+    static bool isChunkXrayActive() noexcept;
+    static bool shouldShowBlockInChunkMesh(class SDK::Block* block) noexcept;
+    static void rebuildAllChunks() noexcept;
+
 private:
     struct FoundBlock {
         BlockPos pos;
@@ -22,10 +28,15 @@ private:
     };
 
     void applySmoothLighting();
+    void syncChunkState();
     void startScan(BlockPos const& center, int radius);
     void stepScan(class SDK::BlockSource* region);
     int classifyBlock(class SDK::Block* block);
     void renderFound(RenderLevelEvent& event);
+
+    EnumData mode;
+    static constexpr int mode_chunk = 0;
+    static constexpr int mode_box = 1;
 
     ValueType radius = IntValue(32);
     ValueType ores = BoolValue(true);
@@ -33,6 +44,10 @@ private:
     bool* smoothLighting = nullptr;
     bool previousSmoothLighting = false;
     bool smoothLightingOverridden = false;
+
+    int lastChunkMode = mode_chunk;
+    bool lastChunkOres = true;
+    bool lastChunkChests = false;
 
     bool scanOres = false;
     bool scanChests = false;

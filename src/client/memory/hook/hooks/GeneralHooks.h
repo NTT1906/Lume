@@ -40,6 +40,8 @@ class GenericHooks : public HookGroup {
     static void hkAppPlatformGDK_releaseMouse(void* _this);
     static void hkForwardSoundSubtitle(void* screenModel, std::string const& subtitle, void const* direction,
                                        unsigned int isOwnSound);
+    static void* hkBlockTryGetComponent(SDK::Block* block);
+    static void hkRenderChunkBuilderBuild(void* a1, uint64_t a2, void* a3, int a4, char a5, void* a6);
 
 public:
     GenericHooks();
