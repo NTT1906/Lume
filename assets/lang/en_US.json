@@ -13,6 +13,7 @@
         "client.ui.clickGui.tab.plugins.name": "Plugins",
         "client.ui.clickGui.reset.name": "Reset",
         "client.ui.clickGui.install.name": "Install",
+        "client.ui.clickGui.installing.name": "Installing...",
         "client.ui.clickGui.installed.name": "Installed",
         "client.ui.clickGui.pluginAuthor.name": "by {}",
         "client.ui.clickGui.openHudEditor.desc": "Open the HUD editor",

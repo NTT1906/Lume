@@ -114,18 +114,28 @@ void ClickGUI::onRender(Event&) {
 
     static size_t lastCount = 0;
     static size_t marketScriptCount = 0;
+    static uint64_t lastMarketGeneration = 0;
+    static uint64_t lastInstallGeneration = 0;
+
+    auto& pluginManager = Latite::getPluginManager();
+    pluginManager.ensureMarketPluginsLoading();
+    const uint64_t marketGeneration = pluginManager.getMarketGeneration();
+    const uint64_t installGeneration = pluginManager.getInstallGeneration();
 
     if (shouldRebuildModLikes) {
         shouldRebuildModLikes = false;
         mods.clear();
     }
 
-    if (mods.empty() || (Latite::getModuleManager().size() != lastCount)) {
+    if (mods.empty() || (Latite::getModuleManager().size() != lastCount) ||
+        marketGeneration != lastMarketGeneration || installGeneration != lastInstallGeneration) {
         lastCount = Latite::getModuleManager().size();
+        lastMarketGeneration = marketGeneration;
+        lastInstallGeneration = installGeneration;
         mods.clear();
-        // TODO: fetch all market scripts
+        // Market metadata is fetched on a worker thread; use the cached snapshot here.
 
-        auto plugins = Latite::getPluginManager().fetchPluginsFromMarket();
+        auto plugins = pluginManager.getMarketPlugins();
         marketScriptCount = plugins.size();
 
         for (auto& plug : plugins) {
@@ -934,6 +944,7 @@ void ClickGUI::onRender(Event&) {
                         setTooltip(mod.description);
                     }
 
+                    const bool installing = pluginManager.isInstallInProgress(mod.pluginId);
                     auto installUpdateRect = toggleRect;
                     // make it twice as wide as the toggle rect
                     if (rtl) {
@@ -962,13 +973,14 @@ void ClickGUI::onRender(Event&) {
                     dc.ctx->DrawBitmap(documentIconBitmap, documentRect.get());
 
                     auto selecting = shouldSelect(installUpdateRect, cursorPos);
-                    if (selecting && justClicked[0] && !mod.pluginInstalled) {
-                        auto result = PluginManager::installScript(mod.pluginId);
-                        if (!result.has_value()) {
-                            auto& error = result.error();
-                            Latite::getNotifications().push(util::StrToWStr(error));
-                        } else {
-                            shouldRebuildModLikes = true;
+                    if (selecting && justClicked[0] && !mod.pluginInstalled && !installing) {
+                        const std::string pluginId = mod.pluginId;
+                        if (!pluginManager.startInstallScript(pluginId, [](std::expected<void, std::string> result) {
+                                if (!result.has_value()) {
+                                    Latite::getNotifications().push(util::StrToWStr(result.error()));
+                                }
+                            })) {
+                            Latite::getNotifications().push(L"Plugin is already installing or unavailable.");
                         }
                     }
 
@@ -976,11 +988,12 @@ void ClickGUI::onRender(Event&) {
                         util::LerpColorState(mod.toggleColorOn, accentColor + 0.2f, accentColor, selecting);
                     // draw install/update box
                     dc.fillRoundedRectangle(installUpdateRect,
-                                            mod.pluginInstalled ? mod.toggleColorOff : mod.toggleColorOn,
+                                            mod.pluginInstalled || installing ? mod.toggleColorOff : mod.toggleColorOn,
                                             installUpdateRect.getHeight() / 4.f);
                     dc.drawSingleLineFitted(
                         installUpdateRect,
                         mod.pluginInstalled ? LocalizeString::get("client.ui.clickGui.installed.name")
+                        : installing        ? LocalizeString::get("client.ui.clickGui.installing.name")
                                             : LocalizeString::get("client.ui.clickGui.install.name"),
                         d2d::Colors::WHITE, FontSelection::PrimaryLight, installUpdateRect.getHeight() / 2.f,
                         DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);

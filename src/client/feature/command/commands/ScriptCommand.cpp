@@ -66,14 +66,26 @@ bool ScriptCommand::execute(std::string const label, std::vector<std::string> ar
         return true;
     } else if (args[0] == "install") {
         if (args.size() != 2) return false;
-        auto err = Latite::getPluginManager().installScript(args[1]);
-        if (!err.has_value()) {
-            message(err.error());
+        auto& pluginManager = Latite::getPluginManager();
+        const std::string pluginName = args[1];
+        if (pluginManager.isInstallInProgress(pluginName)) {
+            message(L"Plugin is already installing.", true);
             return true;
         }
-        message(util::WFormat(
-            util::FormatWString(LocalizeString::get("client.commands.plugin.install.name"),
-                                { util::StrToWStr(Latite::getCommandManager().prefix), util::StrToWStr(args[1]) })));
+        if (!pluginManager.startInstallScript(
+                pluginName, [this, pluginName](std::expected<void, std::string> result) {
+                    if (!result.has_value()) {
+                        message(result.error(), true);
+                        return;
+                    }
+                    message(util::WFormat(util::FormatWString(
+                        LocalizeString::get("client.commands.plugin.install.name"),
+                        { util::StrToWStr(Latite::getCommandManager().prefix), util::StrToWStr(pluginName) })));
+                })) {
+            message(L"Could not start plugin installation.", true);
+            return true;
+        }
+        message(L"Installing plugin " + util::StrToWStr(pluginName) + L"...");
         return true;
     } else {
         return false;

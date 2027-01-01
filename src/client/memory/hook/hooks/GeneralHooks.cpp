@@ -401,10 +401,22 @@ void GenericHooks::hkOnUri(void* obj, void* pUri) {
         auto pluginName = uri->arguments.find("id");
 
         if (pluginName != uri->arguments.end()) {
-            Latite::getNotifications().push(L"Installing plugin " + util::StrToWStr(pluginName->second));
-            auto result = Latite::getPluginManager().installScript(pluginName->second);
-            if (!result.has_value()) {
-                Latite::getNotifications().push(util::StrToWStr(result.error()));
+            auto& pluginManager = Latite::getPluginManager();
+            const std::string name = pluginName->second;
+            if (pluginManager.isInstallInProgress(name)) {
+                Latite::getNotifications().push(L"Plugin is already installing.");
+            } else if (pluginManager.startInstallScript(
+                           name, [name](std::expected<void, std::string> result) {
+                               if (!result.has_value()) {
+                                   Latite::getNotifications().push(util::StrToWStr(result.error()));
+                               } else {
+                                   Latite::getNotifications().push(
+                                       L"Installed plugin " + util::StrToWStr(name) + L".");
+                               }
+                           })) {
+                Latite::getNotifications().push(L"Installing plugin " + util::StrToWStr(name));
+            } else {
+                Latite::getNotifications().push(L"Could not start plugin installation.");
             }
         }
         return;

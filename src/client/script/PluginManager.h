@@ -2,17 +2,25 @@
 #include "ScriptingObject.h"
 #include "client/manager/Manager.h"
 #include "client/event/Listener.h"
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <expected>
+#include <functional>
+#include <mutex>
+#include <optional>
 #include <queue>
+#include <thread>
+#include <unordered_set>
 #include <variant>
 
 class PluginManager final : public Listener {
 public:
     PluginManager();
+    ~PluginManager();
 
     static std::filesystem::path getPluginsDir();
     static std::filesystem::path getPrerunPluginsDir();
-
-    static std::expected<void, std::string> installScript(std::string const& name);
 
     std::shared_ptr<class JsPlugin> loadPlugin(std::wstring const& folderPath, bool run = true);
     std::shared_ptr<class JsPlugin> getPluginByName(std::wstring const& name);
@@ -35,9 +43,26 @@ public:
     struct PluginInfo {
         std::string id;
         std::wstring name, author, version, desc;
+        std::vector<std::string> files;
     };
-    std::vector<PluginInfo> fetchPluginsFromMarket();
+
+    // Market metadata is fetched on a background thread. The render/UI thread only reads the
+    // cached snapshot and its generation counter; it never performs network I/O.
+    void ensureMarketPluginsLoading();
+    [[nodiscard]] std::vector<PluginInfo> getMarketPlugins();
+    [[nodiscard]] uint64_t getMarketGeneration() const noexcept {
+        return marketGeneration.load(std::memory_order_acquire);
+    }
     std::vector<PluginInfo> fetchPlugins();
+
+    // Plugin installs run on a background worker. The completion callback is invoked on the
+    // client thread during runScriptingOperations(), never on the worker thread.
+    bool startInstallScript(std::string const& name,
+                            std::function<void(std::expected<void, std::string>)> onComplete = {});
+    [[nodiscard]] bool isInstallInProgress(std::string const& id);
+    [[nodiscard]] uint64_t getInstallGeneration() const noexcept {
+        return installGeneration.load(std::memory_order_acquire);
+    }
 
     void init();
     void initListeners();
@@ -135,7 +160,45 @@ public:
         eventListeners = {};
 
 private:
+    struct InstallRequest {
+        std::string name;
+        std::string key;
+        std::function<void(std::expected<void, std::string>)> onComplete;
+    };
+    struct InstallCompletion {
+        std::expected<void, std::string> result;
+        std::function<void(std::expected<void, std::string>)> onComplete;
+    };
+
     JsPropertyIdRef getCachedPropertyId(JsContextRef ctx, std::wstring const& name);
+    std::optional<std::vector<PluginInfo>> fetchMarketPluginsFromNetwork(std::atomic<bool> const& cancel);
+    void marketFetchWorker();
+    std::expected<void, std::string> installScriptOnWorker(std::string const& name,
+                                                           std::atomic<bool> const& cancel);
+    void installWorker();
+    void drainInstallCompletions();
+    bool ensureInstallWorkerStartedLocked();
+
     std::unordered_map<JsContextRef, std::unordered_map<std::wstring, JsPropertyIdRef>> propertyIdCache;
     std::map<std::string, std::shared_ptr<JsPlugin>> items;
+
+    std::mutex marketMutex;
+    std::vector<PluginInfo> marketPlugins;
+    std::atomic<uint64_t> marketGeneration { 0 };
+    std::atomic<bool> marketStopRequested { false };
+    std::atomic<bool> marketFetchActive { false };
+    bool marketFetchSucceeded = false;
+    bool marketFetchFailed = false;
+    std::chrono::steady_clock::time_point marketRetryAfter {};
+    std::thread marketThread;
+
+    std::mutex installMutex;
+    std::condition_variable installCv;
+    std::queue<InstallRequest> installQueue;
+    std::vector<InstallCompletion> installCompletions;
+    std::unordered_set<std::string> installingKeys;
+    std::atomic<uint64_t> installGeneration { 0 };
+    std::atomic<bool> installStopRequested { false };
+    bool installWorkerStarted = false;
+    std::thread installThread;
 };

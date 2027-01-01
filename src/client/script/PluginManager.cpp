@@ -17,7 +17,89 @@
 
 #include "JsPlugin.h"
 
+#include <algorithm>
+#include <cctype>
+
+namespace {
+    std::atomic<uint64_t> gInstallTempCounter { 0 };
+
+    std::string toLowerAscii(std::string value) {
+        std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
+            return static_cast<char>(std::tolower(ch));
+        });
+        return value;
+    }
+
+    bool isSafePluginFolderName(std::string const& name) {
+        if (name.empty() || name == "." || name == "..") return false;
+        for (unsigned char ch : name) {
+            if (ch < 0x20 || ch == '\\' || ch == '/' || ch == ':' || ch == '*' || ch == '?' || ch == '"' ||
+                ch == '<' || ch == '>' || ch == '|') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool isSafePluginRelativePath(std::string const& raw) {
+        if (raw.empty() || raw.find(':') != std::string::npos) return false;
+        const auto path = std::filesystem::path(util::StrToWStr(raw));
+        if (path.empty() || path.is_absolute() || path.has_root_name() || path.has_root_directory()) return false;
+        for (auto const& part : path) {
+            if (part == L"." || part == L"..") return false;
+        }
+        return true;
+    }
+
+    std::vector<std::string> extractPluginFiles(nlohmann::json const& plug) {
+        std::vector<std::string> files;
+        if (!plug.is_object() || !plug.contains("files") || !plug["files"].is_array()) return files;
+        for (auto const& file : plug["files"]) {
+            if (file.is_string()) {
+                files.push_back(file.get<std::string>());
+            }
+        }
+        return files;
+    }
+
+    std::wstring uniqueInstallTempName(wchar_t const* prefix, std::wstring const& folderName) {
+        const auto counter = gInstallTempCounter.fetch_add(1, std::memory_order_relaxed);
+        return std::wstring(prefix) + folderName + L"-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+               std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(counter);
+    }
+}
+
 PluginManager::PluginManager() {
+}
+
+PluginManager::~PluginManager() {
+    marketStopRequested.store(true, std::memory_order_release);
+    installStopRequested.store(true, std::memory_order_release);
+
+    std::thread marketWorker;
+    {
+        std::lock_guard<std::mutex> lock(marketMutex);
+        marketWorker = std::move(marketThread);
+    }
+
+    std::thread installWorkerThread;
+    {
+        std::lock_guard<std::mutex> lock(installMutex);
+        while (!installQueue.empty()) {
+            installingKeys.erase(installQueue.front().key);
+            installQueue.pop();
+        }
+        installCompletions.clear();
+        installWorkerThread = std::move(installThread);
+    }
+    installCv.notify_all();
+
+    if (installWorkerThread.joinable()) {
+        installWorkerThread.join();
+    }
+    if (marketWorker.joinable()) {
+        marketWorker.join();
+    }
 }
 
 std::filesystem::path PluginManager::getPluginsDir() {
@@ -163,6 +245,7 @@ bool PluginManager::loadPrerunScripts() {
 }
 
 void PluginManager::runScriptingOperations() {
+    drainInstallCompletions();
     if (!scriptingSupported()) return;
 
     for (auto& plug : this->items | std::views::values) {
@@ -206,105 +289,385 @@ void PluginManager::runScriptingOperations() {
     }
 }
 
-std::expected<void, std::string> PluginManager::installScript(std::string const& inName) {
-    std::wstring registry = L"https://raw.githubusercontent.com/LatiteScripting/Scripts/master/Plugins";
-    auto index = http::request(L"GET", registry + L"/plugins.json");
-    if (!index) return std::unexpected(index.error());
-    if (index->status != 200) {
-        return std::unexpected("Could not fetch the plugin list (HTTP " + std::to_string(index->status) + ")");
-    }
-
-    nlohmann::json scriptsJson;
-    try {
-        scriptsJson = nlohmann::json::parse(index->body);
-    } catch (nlohmann::json::exception const& error) {
-        return std::unexpected("JSON parse error while installing plugin: " + std::string(error.what()));
-    }
-
-    if (!scriptsJson.is_object() || !scriptsJson.contains("plugins") || !scriptsJson["plugins"].is_array()) {
-        return std::unexpected("The plugin index is invalid");
-    }
-
-    auto& arr = scriptsJson["plugins"];
-    for (auto& js : arr) {
-        if (!js.is_object() || !js.contains("name") || !js["name"].is_string() || !js.contains("files") ||
-            !js["files"].is_array()) {
-            continue;
-        }
-
-        auto name = js["name"].get<std::string>();
-        auto oName = js["name"].get<std::string>();
-        auto woName = util::StrToWStr(oName);
-        std::string in = inName;
-        std::transform(in.begin(), in.end(), in.begin(), ::tolower);
-        std::transform(name.begin(), name.end(), name.begin(), ::tolower);
-        if (in == name) {
-            std::filesystem::path path = getPrerunPluginsDir() / woName;
-            std::filesystem::create_directories(path);
-            for (auto& fil : js["files"]) {
-                if (!fil.is_string()) return std::unexpected("Invalid plugin file entry");
-
-                auto fws = util::StrToWStr(fil.get<std::string>());
-                auto download = http::request(L"GET", registry + L"/" + woName + L"/" + fws);
-                if (!download) return std::unexpected(download.error());
-                if (download->status != 200) {
-                    return std::unexpected("Could not download plugin file (HTTP " + std::to_string(download->status) +
-                                           ")");
-                }
-
-                auto downloadPath = path / fws;
-
-                // make sure the directory we write the file to exists
-                std::filesystem::create_directories(downloadPath.parent_path());
-
-                std::ofstream ofs;
-                ofs.open(path / fws, std::ios::binary);
-                if (ofs.fail()) {
-                    return std::unexpected("Error opening file: " + std::to_string(*_errno()));
-                }
-                ofs.write(reinterpret_cast<char const*>(download->body.data()), download->body.size());
-                if (!ofs) return std::unexpected("Error writing plugin file");
-                ofs.close();
-            }
-            return {};
-        }
-    }
-    return std::unexpected("Could not find script " + inName);
+bool PluginManager::isInstallInProgress(std::string const& id) {
+    const std::string key = toLowerAscii(id);
+    std::lock_guard<std::mutex> lock(installMutex);
+    return installingKeys.contains(key);
 }
 
-std::vector<PluginManager::PluginInfo> PluginManager::fetchPluginsFromMarket() {
-    std::vector<PluginInfo> list = {};
-
-    std::wstring registry = L"https://raw.githubusercontent.com/LatiteScripting/Scripts/master/Plugins";
-    auto index = http::request(L"GET", registry + L"/plugins.json");
-    if (!index) {
-        Latite::getClientMessageQueue().push(index.error());
-        return list;
+bool PluginManager::ensureInstallWorkerStartedLocked() {
+    if (installWorkerStarted) return true;
+    if (installStopRequested.load(std::memory_order_acquire)) return false;
+    try {
+        installThread = std::thread([this]() { installWorker(); });
+        installWorkerStarted = true;
+        return true;
+    } catch (std::exception const& e) {
+        Logger::Warn("Could not start plugin install worker: {}", e.what());
+    } catch (...) {
+        Logger::Warn("Could not start plugin install worker: unknown exception");
     }
-    if (index->status != 200) return list;
+    return false;
+}
+
+bool PluginManager::startInstallScript(std::string const& name,
+                                       std::function<void(std::expected<void, std::string>)> onComplete) {
+    if (name.empty()) return false;
+    const std::string key = toLowerAscii(name);
+
+    {
+        std::lock_guard<std::mutex> lock(installMutex);
+        if (installStopRequested.load(std::memory_order_acquire) || installingKeys.contains(key)) {
+            return false;
+        }
+        if (!installWorkerStarted && !ensureInstallWorkerStartedLocked()) {
+            return false;
+        }
+        installingKeys.insert(key);
+        installQueue.push(InstallRequest { name, key, std::move(onComplete) });
+    }
+    installCv.notify_one();
+    return true;
+}
+
+void PluginManager::drainInstallCompletions() {
+    std::vector<InstallCompletion> completions;
+    {
+        std::lock_guard<std::mutex> lock(installMutex);
+        if (installCompletions.empty()) return;
+        completions.swap(installCompletions);
+    }
+
+    for (auto& completion : completions) {
+        if (!completion.onComplete) continue;
+        try {
+            completion.onComplete(std::move(completion.result));
+        } catch (std::exception const& e) {
+            Logger::Warn("Plugin install completion callback failed: {}", e.what());
+        } catch (...) {
+            Logger::Warn("Plugin install completion callback failed: unknown exception");
+        }
+    }
+}
+
+std::expected<void, std::string> PluginManager::installScriptOnWorker(std::string const& inName,
+                                                                      std::atomic<bool> const& cancel) {
+    auto cancelled = [&cancel]() noexcept {
+        return cancel.load(std::memory_order_acquire);
+    };
+    if (cancelled()) {
+        return std::unexpected("Cancelled");
+    }
+
+    const std::wstring registry = L"https://raw.githubusercontent.com/LatiteScripting/Scripts/master/Plugins";
+    http::RequestOptions options;
+    options.resolveTimeoutMs = 2000;
+    options.connectTimeoutMs = 2000;
+    options.sendTimeoutMs = 2000;
+    options.receiveTimeoutMs = 3000;
+    options.cancelFlag = &cancel;
+
+    const std::string lookup = toLowerAscii(inName);
+    std::string folderName;
+    std::vector<std::string> files;
+    bool haveSpec = false;
+
+    // Prefer the cached market metadata to avoid re-downloading plugins.json.
+    for (auto const& info : getMarketPlugins()) {
+        if (toLowerAscii(info.id) == lookup && !info.files.empty()) {
+            folderName = info.id;
+            files = info.files;
+            haveSpec = true;
+            break;
+        }
+    }
+
+    if (!haveSpec) {
+        auto index = http::request(L"GET", registry + L"/plugins.json", {}, {}, options);
+        if (!index) {
+            return std::unexpected(cancelled() ? std::string("Cancelled") : index.error());
+        }
+        if (index->status != 200) {
+            return std::unexpected("Could not fetch the plugin list (HTTP " + std::to_string(index->status) + ")");
+        }
+
+        nlohmann::json scriptsJson;
+        try {
+            scriptsJson = nlohmann::json::parse(index->body);
+        } catch (nlohmann::json::exception const& error) {
+            return std::unexpected("JSON parse error while installing plugin: " + std::string(error.what()));
+        }
+
+        if (!scriptsJson.is_object() || !scriptsJson.contains("plugins") || !scriptsJson["plugins"].is_array()) {
+            return std::unexpected("The plugin index is invalid");
+        }
+
+        for (auto const& js : scriptsJson["plugins"]) {
+            if (cancelled()) {
+                return std::unexpected("Cancelled");
+            }
+            if (!js.is_object() || !js.contains("name") || !js["name"].is_string() || !js.contains("files") ||
+                !js["files"].is_array()) {
+                continue;
+            }
+            std::string name = js["name"].get<std::string>();
+            if (toLowerAscii(name) != lookup) continue;
+            folderName = name;
+            files = extractPluginFiles(js);
+            haveSpec = true;
+            break;
+        }
+        if (!haveSpec) {
+            return std::unexpected("Could not find script " + inName);
+        }
+    }
+
+    if (!isSafePluginFolderName(folderName)) {
+        return std::unexpected("Invalid plugin folder name");
+    }
+    if (files.empty()) {
+        return std::unexpected("Plugin file list is empty");
+    }
+
+    const auto pluginsDir = getPrerunPluginsDir();
+    const std::wstring folderNameW = util::StrToWStr(folderName);
+    const auto targetPath = pluginsDir / folderNameW;
+    const auto stagingPath = pluginsDir / uniqueInstallTempName(L".lume-install-", folderNameW);
+
+    struct StagingGuard {
+        std::filesystem::path path;
+        bool cleanup = true;
+        ~StagingGuard() {
+            if (cleanup && !path.empty()) {
+                std::error_code ec;
+                std::filesystem::remove_all(path, ec);
+            }
+        }
+    } stagingGuard { stagingPath };
+
+    std::error_code ec;
+    std::filesystem::create_directories(pluginsDir, ec);
+    if (ec) {
+        return std::unexpected("Could not create plugin directory: " + ec.message());
+    }
+    std::filesystem::create_directories(stagingPath, ec);
+    if (ec) {
+        return std::unexpected("Could not create temporary plugin directory: " + ec.message());
+    }
+
+    for (auto const& file : files) {
+        if (cancelled()) {
+            return std::unexpected("Cancelled");
+        }
+        if (!isSafePluginRelativePath(file)) {
+            return std::unexpected("Invalid plugin file path");
+        }
+
+        const auto fileW = util::StrToWStr(file);
+        auto download = http::request(L"GET", registry + L"/" + folderNameW + L"/" + fileW, {}, {}, options);
+        if (!download) {
+            return std::unexpected(cancelled() ? std::string("Cancelled") : download.error());
+        }
+        if (download->status != 200) {
+            return std::unexpected("Could not download plugin file (HTTP " + std::to_string(download->status) + ")");
+        }
+        if (cancelled()) {
+            return std::unexpected("Cancelled");
+        }
+
+        const auto downloadPath = stagingPath / std::filesystem::path(fileW);
+        std::filesystem::create_directories(downloadPath.parent_path(), ec);
+        if (ec) {
+            return std::unexpected("Could not create plugin directory: " + ec.message());
+        }
+
+        std::ofstream ofs(downloadPath, std::ios::binary | std::ios::trunc);
+        if (ofs.fail()) {
+            return std::unexpected("Error opening file: " + std::to_string(*_errno()));
+        }
+        ofs.write(reinterpret_cast<char const*>(download->body.data()), download->body.size());
+        if (!ofs) {
+            return std::unexpected("Error writing plugin file");
+        }
+        ofs.close();
+    }
+
+    if (cancelled()) {
+        return std::unexpected("Cancelled");
+    }
+
+    const auto backupPath = pluginsDir / uniqueInstallTempName(L".lume-backup-", folderNameW);
+    const bool targetExists = std::filesystem::exists(targetPath, ec) && !ec;
+    if (ec) {
+        return std::unexpected("Could not inspect existing plugin folder: " + ec.message());
+    }
+    if (targetExists) {
+        std::filesystem::rename(targetPath, backupPath, ec);
+        if (ec) {
+            return std::unexpected("Could not replace existing plugin folder: " + ec.message());
+        }
+    }
+
+    std::filesystem::rename(stagingPath, targetPath, ec);
+    if (ec) {
+        if (targetExists) {
+            std::error_code restoreEc;
+            std::filesystem::rename(backupPath, targetPath, restoreEc);
+        }
+        return std::unexpected("Could not install plugin files: " + ec.message());
+    }
+    stagingGuard.cleanup = false;
+
+    if (targetExists) {
+        std::error_code removeEc;
+        std::filesystem::remove_all(backupPath, removeEc);
+    }
+    return {};
+}
+
+void PluginManager::installWorker() {
+    for (;;) {
+        InstallRequest request;
+        {
+            std::unique_lock<std::mutex> lock(installMutex);
+            installCv.wait(lock, [this]() {
+                return installStopRequested.load(std::memory_order_acquire) || !installQueue.empty();
+            });
+            if (installStopRequested.load(std::memory_order_acquire)) {
+                break;
+            }
+            request = std::move(installQueue.front());
+            installQueue.pop();
+        }
+
+        std::expected<void, std::string> result;
+        try {
+            result = installScriptOnWorker(request.name, installStopRequested);
+        } catch (std::exception const& e) {
+            result = std::unexpected("Plugin install failed: " + std::string(e.what()));
+        } catch (...) {
+            result = std::unexpected("Plugin install failed: unknown exception");
+        }
+
+        const bool cancelled = installStopRequested.load(std::memory_order_acquire);
+        {
+            std::lock_guard<std::mutex> lock(installMutex);
+            installingKeys.erase(request.key);
+            if (!cancelled) {
+                if (result.has_value()) {
+                    installGeneration.fetch_add(1, std::memory_order_acq_rel);
+                }
+                installCompletions.push_back(
+                    InstallCompletion { std::move(result), std::move(request.onComplete) });
+            }
+        }
+    }
+
+    std::lock_guard<std::mutex> lock(installMutex);
+    while (!installQueue.empty()) {
+        installingKeys.erase(installQueue.front().key);
+        installQueue.pop();
+    }
+}
+
+void PluginManager::ensureMarketPluginsLoading() {
+    std::lock_guard<std::mutex> lock(marketMutex);
+    if (marketFetchActive.load(std::memory_order_acquire) || marketFetchSucceeded) {
+        return;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    if (marketFetchFailed && now < marketRetryAfter) {
+        return;
+    }
+
+    if (marketThread.joinable()) {
+        marketThread.join();
+    }
+
+    marketStopRequested.store(false, std::memory_order_release);
+    marketFetchFailed = false;
+    marketFetchActive.store(true, std::memory_order_release);
+    marketThread = std::thread([this]() { marketFetchWorker(); });
+}
+
+std::vector<PluginManager::PluginInfo> PluginManager::getMarketPlugins() {
+    std::lock_guard<std::mutex> lock(marketMutex);
+    return marketPlugins;
+}
+
+std::optional<std::vector<PluginManager::PluginInfo>> PluginManager::fetchMarketPluginsFromNetwork(
+    std::atomic<bool> const& cancel) {
+    using namespace std::chrono_literals;
+
+    std::vector<PluginInfo> list;
+    const std::wstring registry = L"https://raw.githubusercontent.com/LatiteScripting/Scripts/master/Plugins";
+
+    http::RequestOptions options;
+    options.resolveTimeoutMs = 2000;
+    options.connectTimeoutMs = 2000;
+    options.sendTimeoutMs = 2000;
+    options.receiveTimeoutMs = 3000;
+    options.cancelFlag = &cancel;
+
+    auto cancelled = [&cancel]() noexcept {
+        return cancel.load(std::memory_order_acquire);
+    };
+    const auto deadline = std::chrono::steady_clock::now() + 20s;
+
+    if (cancelled()) {
+        return std::nullopt;
+    }
+
+    auto index = http::request(L"GET", registry + L"/plugins.json", {}, {}, options);
+    if (!index) {
+        if (!cancelled()) {
+            Logger::Warn("Market plugin fetch failed: {}", index.error());
+        }
+        return std::nullopt;
+    }
+    if (index->status != 200) {
+        Logger::Warn("Market plugin fetch failed: HTTP {}", index->status);
+        return std::nullopt;
+    }
 
     nlohmann::json scriptsJson;
     try {
         scriptsJson = nlohmann::json::parse(index->body);
     } catch (nlohmann::json::exception const&) {
-        return list;
+        Logger::Warn("The plugin index is invalid");
+        return std::nullopt;
     }
 
     if (!scriptsJson.is_object() || !scriptsJson.contains("plugins") || !scriptsJson["plugins"].is_array()) {
         Logger::Warn("The plugin index is invalid");
-        return list;
+        return std::nullopt;
     }
 
     auto& arr = scriptsJson["plugins"];
 
     for (auto& plug : arr) {
+        if (cancelled()) {
+            return std::nullopt;
+        }
+        if (std::chrono::steady_clock::now() > deadline) {
+            Logger::Warn("Market plugin fetch timed out");
+            break;
+        }
         if (!plug.is_object() || !plug.contains("name") || !plug["name"].is_string()) continue;
 
         std::string id = plug["name"].get<std::string>();
         auto pluginFolder = registry + L"/" + util::StrToWStr(id);
 
-        auto manifest = http::request(L"GET", pluginFolder + L"/plugin.json");
-        if (!manifest || manifest->status != 200) continue;
+        auto manifest = http::request(L"GET", pluginFolder + L"/plugin.json", {}, {}, options);
+        if (!manifest) {
+            if (cancelled()) {
+                return std::nullopt;
+            }
+            Logger::Warn("Market plugin fetch failed for {}: {}", id, manifest.error());
+            break;
+        }
+        if (manifest->status != 200) continue;
 
         json pluginJson;
         try {
@@ -324,13 +687,50 @@ std::vector<PluginManager::PluginInfo> PluginManager::fetchPluginsFromMarket() {
             list.emplace_back(PluginInfo { id, util::StrToWStr(pluginJson["name"].get<std::string>()),
                                            util::StrToWStr(pluginJson["author"].get<std::string>()),
                                            util::StrToWStr(pluginJson["version"].get<std::string>()),
-                                           util::StrToWStr(pluginJson["description"].get<std::string>()) });
+                                           util::StrToWStr(pluginJson["description"].get<std::string>()),
+                                           extractPluginFiles(plug) });
         } else {
             Logger::Info("Plugin '{}' has an invalid plugin.json", id);
         }
     }
 
+    if (cancelled()) {
+        return std::nullopt;
+    }
     return list;
+}
+
+void PluginManager::marketFetchWorker() {
+    struct FinishGuard {
+        PluginManager* self;
+        ~FinishGuard() {
+            self->marketFetchActive.store(false, std::memory_order_release);
+        }
+    } finishGuard { this };
+
+    std::optional<std::vector<PluginInfo>> fetched;
+    try {
+        fetched = fetchMarketPluginsFromNetwork(marketStopRequested);
+    } catch (std::exception const& e) {
+        Logger::Warn("Market plugin fetch failed: {}", e.what());
+    } catch (...) {
+        Logger::Warn("Market plugin fetch failed: unknown exception");
+    }
+
+    if (marketStopRequested.load(std::memory_order_acquire)) {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(marketMutex);
+    if (fetched) {
+        marketPlugins = std::move(*fetched);
+        marketFetchSucceeded = true;
+        marketFetchFailed = false;
+        marketGeneration.fetch_add(1, std::memory_order_acq_rel);
+    } else {
+        marketFetchFailed = true;
+        marketRetryAfter = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    }
 }
 
 std::vector<PluginManager::PluginInfo> PluginManager::fetchPlugins() {
@@ -342,6 +742,7 @@ void PluginManager::init() {
     auto scriptsPath = getPluginsDir();
     std::filesystem::create_directory(scriptsPath);
 
+    ensureMarketPluginsLoading();
     initListeners();
     int id = 0;
     // this->objects.push_back(std::make_shared<ClientScriptingObject>(id++));

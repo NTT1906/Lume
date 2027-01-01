@@ -26,7 +26,14 @@ std::string http::errorMessage(char const* operation, unsigned long error) {
 
 std::expected<http::Response, std::string> http::request(std::wstring const& method, std::wstring const& url,
                                                          std::vector<std::uint8_t> const& body,
-                                                         Headers const& headers) {
+                                                         Headers const& headers, RequestOptions const& options) {
+    auto cancelled = [&options]() noexcept {
+        return options.cancelFlag && options.cancelFlag->load(std::memory_order_acquire);
+    };
+    if (cancelled()) {
+        return std::unexpected("Cancelled");
+    }
+
     URL_COMPONENTS parts {};
     parts.dwStructSize = sizeof(parts);
     parts.dwSchemeLength = static_cast<DWORD>(-1);
@@ -61,13 +68,22 @@ std::expected<http::Response, std::string> http::request(std::wstring const& met
         return std::unexpected(errorMessage("WinHttpOpen", GetLastError()));
     }
 
-    if (!WinHttpSetTimeouts(session.value, 10000, 10000, 15000, 15000)) {
+    if (!WinHttpSetTimeouts(session.value, options.resolveTimeoutMs, options.connectTimeoutMs, options.sendTimeoutMs,
+                            options.receiveTimeoutMs)) {
         return std::unexpected(errorMessage("WinHttpSetTimeouts", GetLastError()));
+    }
+
+    if (cancelled()) {
+        return std::unexpected("Cancelled");
     }
 
     InternetHandle connection(WinHttpConnect(session.value, host.c_str(), parts.nPort, 0));
     if (!connection.value) {
         return std::unexpected(errorMessage("WinHttpConnect", GetLastError()));
+    }
+
+    if (cancelled()) {
+        return std::unexpected("Cancelled");
     }
 
     InternetHandle handle(WinHttpOpenRequest(connection.value, method.c_str(), path.c_str(), nullptr,
@@ -89,15 +105,27 @@ std::expected<http::Response, std::string> http::request(std::wstring const& met
         }
     }
 
+    if (cancelled()) {
+        return std::unexpected("Cancelled");
+    }
+
     auto length = static_cast<DWORD>(body.size());
     if (!WinHttpSendRequest(handle.value, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
                             length ? const_cast<std::uint8_t*>(body.data()) : WINHTTP_NO_REQUEST_DATA, length, length,
                             0)) {
-        return std::unexpected(errorMessage("WinHttpSendRequest", GetLastError()));
+        return std::unexpected(cancelled() ? "Cancelled" : errorMessage("WinHttpSendRequest", GetLastError()));
+    }
+
+    if (cancelled()) {
+        return std::unexpected("Cancelled");
     }
 
     if (!WinHttpReceiveResponse(handle.value, nullptr)) {
-        return std::unexpected(errorMessage("WinHttpReceiveResponse", GetLastError()));
+        return std::unexpected(cancelled() ? "Cancelled" : errorMessage("WinHttpReceiveResponse", GetLastError()));
+    }
+
+    if (cancelled()) {
+        return std::unexpected("Cancelled");
     }
 
     Response response;
@@ -110,8 +138,11 @@ std::expected<http::Response, std::string> http::request(std::wstring const& met
     std::array<std::uint8_t, 16384> buffer;
     DWORD received = 0;
     do {
+        if (cancelled()) {
+            return std::unexpected("Cancelled");
+        }
         if (!WinHttpReadData(handle.value, buffer.data(), static_cast<DWORD>(buffer.size()), &received)) {
-            return std::unexpected(errorMessage("WinHttpReadData", GetLastError()));
+            return std::unexpected(cancelled() ? "Cancelled" : errorMessage("WinHttpReadData", GetLastError()));
         }
 
         response.body.insert(response.body.end(), buffer.data(), buffer.data() + received);
