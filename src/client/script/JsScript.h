@@ -168,6 +168,7 @@ public:
 
     std::vector<std::shared_ptr<JsTimeout>> timeouts = {};
     std::vector<std::shared_ptr<JsTimeout>> intervals = {};
+    int nextTimerId = 1;
     std::vector<std::shared_ptr<class JsLibrary>> libraries;
 
     void handleAsyncOperations();

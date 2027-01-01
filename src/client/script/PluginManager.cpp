@@ -252,31 +252,62 @@ void PluginManager::runScriptingOperations() {
         plug->handleAsyncOperations();
 
         for (auto& scr : plug->getScripts()) {
-            // timeouts
-            for (auto it = scr->timeouts.begin(); it != scr->timeouts.end();) {
-                auto now = std::chrono::system_clock::now();
-                auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(now - (*it)->createTime);
-                if (duration.count() > (*it)->time) {
-                    Chakra::SetContext((*it)->context);
-                    JsValueRef res;
-                    handleErrors(Chakra::CallFunction((*it)->callback, &(*it)->callback, 1, &res));
+            auto callTimer = [this](std::shared_ptr<JsScript::JsTimeout> const& timer) {
+                Chakra::SetContext(timer->context);
+                JsValueRef res = JS_INVALID_REFERENCE;
+                const JsErrorCode code = Chakra::CallFunction(timer->callback, &timer->callback, 1, &res);
+                handleErrors(code);
+                if (res != JS_INVALID_REFERENCE) {
                     JS::JsRelease(res, nullptr);
-                    scr->timeouts.erase(it);
-                    continue;
                 }
-                ++it;
+            };
+
+            // timeouts: snapshot due IDs, then re-find each timer before firing so callbacks can
+            // safely add/remove timers without invalidating an iterator held across the call.
+            {
+                std::vector<int> dueTimeoutIds;
+                const auto now = std::chrono::system_clock::now();
+                for (auto const& timer : scr->timeouts) {
+                    if (!timer) continue;
+                    auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(now - timer->createTime);
+                    if (duration.count() > timer->time) {
+                        dueTimeoutIds.push_back(timer->id);
+                    }
+                }
+
+                for (int id : dueTimeoutIds) {
+                    auto it = std::find_if(scr->timeouts.begin(), scr->timeouts.end(),
+                                           [id](std::shared_ptr<JsScript::JsTimeout> const& timer) {
+                                               return timer && timer->id == id;
+                                           });
+                    if (it == scr->timeouts.end()) continue;
+                    auto timer = *it;
+                    scr->timeouts.erase(it);
+                    callTimer(timer);
+                }
             }
 
             // intervals
-            for (auto& tim : scr->intervals) {
-                auto now = std::chrono::system_clock::now();
-                auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(now - tim->createTime);
-                if (duration.count() > tim->time) {
-                    Chakra::SetContext(tim->context);
-                    JsValueRef res;
-                    handleErrors(Chakra::CallFunction(tim->callback, &tim->callback, 1, &res));
-                    JS::JsRelease(res, nullptr);
-                    tim->createTime = now;
+            {
+                std::vector<int> dueIntervalIds;
+                const auto now = std::chrono::system_clock::now();
+                for (auto const& timer : scr->intervals) {
+                    if (!timer) continue;
+                    auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(now - timer->createTime);
+                    if (duration.count() > timer->time) {
+                        dueIntervalIds.push_back(timer->id);
+                    }
+                }
+
+                for (int id : dueIntervalIds) {
+                    auto it = std::find_if(scr->intervals.begin(), scr->intervals.end(),
+                                           [id](std::shared_ptr<JsScript::JsTimeout> const& timer) {
+                                               return timer && timer->id == id;
+                                           });
+                    if (it == scr->intervals.end()) continue;
+                    auto timer = *it;
+                    timer->createTime = std::chrono::system_clock::now();
+                    callTimer(timer);
                 }
             }
         }

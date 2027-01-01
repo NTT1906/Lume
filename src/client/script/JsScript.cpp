@@ -212,8 +212,7 @@ namespace {
 
         JsScript* thi = reinterpret_cast<JsScript*>(callbackState);
 
-        auto tim = std::make_shared<JsScript::JsTimeout>(static_cast<int>(thi->timeouts.size() + 1),
-                                                         static_cast<long long>(num), func);
+        auto tim = std::make_shared<JsScript::JsTimeout>(thi->nextTimerId++, static_cast<long long>(num), func);
         thi->timeouts.push_back(tim);
 
         JsValueRef ret;
@@ -232,13 +231,20 @@ namespace {
         auto num = Chakra::GetNumber(arguments[2]);
 
         JsScript* thi = reinterpret_cast<JsScript*>(callbackState);
-        auto tim = std::make_shared<JsScript::JsTimeout>(static_cast<int>(thi->intervals.size() + 1),
-                                                         static_cast<long long>(num), func);
-        thi->timeouts.push_back(tim);
+        auto tim = std::make_shared<JsScript::JsTimeout>(thi->nextTimerId++, static_cast<long long>(num), func);
+        thi->intervals.push_back(tim);
 
         JsValueRef ret;
         JS::JsIntToNumber(tim->id, &ret);
         return ret;
+    }
+
+    void clearTimerById(JsScript* script, int id) {
+        auto matches = [id](std::shared_ptr<JsScript::JsTimeout> const& timer) {
+            return timer && timer->id == id;
+        };
+        std::erase_if(script->timeouts, matches);
+        std::erase_if(script->intervals, matches);
     }
 
     JsValueRef CALLBACK clearTimeoutCallback(JsValueRef callee, bool isConstructor, JsValueRef* arguments,
@@ -247,10 +253,7 @@ namespace {
         if (!Chakra::VerifyParameters({ { arguments[1], JsValueType::JsNumber } })) return JS_INVALID_REFERENCE;
 
         JsScript* thi = reinterpret_cast<JsScript*>(callbackState);
-
-        std::erase_if(thi->intervals, [&](std::shared_ptr<JsScript::JsTimeout>& obj) -> bool {
-            return obj->id == Chakra::GetInt(arguments[1]);
-        });
+        clearTimerById(thi, Chakra::GetInt(arguments[1]));
 
         return Chakra::GetUndefined();
     }
@@ -261,10 +264,7 @@ namespace {
         if (!Chakra::VerifyParameters({ { arguments[1], JsValueType::JsNumber } })) return JS_INVALID_REFERENCE;
 
         JsScript* thi = reinterpret_cast<JsScript*>(callbackState);
-
-        std::erase_if(thi->intervals, [&](std::shared_ptr<JsScript::JsTimeout>& obj) -> bool {
-            return obj->id == Chakra::GetInt(arguments[1]);
-        });
+        clearTimerById(thi, Chakra::GetInt(arguments[1]));
 
         return Chakra::GetUndefined();
     }
