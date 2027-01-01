@@ -462,6 +462,27 @@ public:
     };
 
     // PackChanger hooks and helpers
+    inline static SigImpl LevelRenderer__refreshBlockGraphics {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "41 57 41 56 56 57 55 53 48 83 EC 48 48 89 CE 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 40 48 8B 89 08 04 00 00 48 8B 01 48 8B 40 68 FF 15 ? ? ? ? 89 C3 48 8B 8E 08 04 00 00 48 8B 01 48 8B 80 18 02 00 00 FF 15 ? ? ? ? 89 C7"_sig,
+        "LevelRenderer::refreshBlockGraphics"
+    };
+
+    // Lambda body registered by MinecraftGame::_update once the texture-atlas/resource reload
+    // completes (sub_14129D410 in 26.70). It runs the full post-reload refresh chain on the
+    // LevelRenderer: refreshBlockGraphics, chunk task/tree flushes, texture refreshes, item/block
+    // graphics re-registration, setAllDirty + coordinator refresh. Our PackChanger pipeline bypasses
+    // the game's normal reload completion state machine, so this callback never fired on its own.
+    inline static SigImpl MinecraftGame__onResourceReloadFinished {
+        [](memory::signature_store&, uintptr_t res) {
+            return res;
+        },
+        "55 41 57 41 56 41 54 56 57 53 48 83 EC ? 48 8D 6C 24 ? 48 C7 45 ? ? ? ? ? 48 89 D6 48 8B 59 08 48 8B 02 48 8B 80 ? ? ? ? 48 89 D1 FF 15 ? ? ? ?"_sig,
+        "MinecraftGame::onResourceReloadFinished"
+    };
+
     inline static SigImpl BlockGraphics_getForBlock {
         [](memory::signature_store&, uintptr_t res) {
             return res;

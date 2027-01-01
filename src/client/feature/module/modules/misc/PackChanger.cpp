@@ -87,6 +87,10 @@ namespace {
     // Bumped on every _FinalizeLoad (any resource reload) so uploaded textures can be redone.
     std::atomic<uint32_t> gResourceGeneration { 0 };
 
+    // Finalization must run on the MinecraftGame::update thread: the full post-reload callback
+    // below touches game state and dispatches tasks that assume the main game thread.
+    std::atomic<uint32_t> gGameThreadId { 0 };
+
     void* gClientInstance = nullptr;     // CC80
     void* gMinecraftGame = nullptr;      // CC88
     void* gLevelRendererPlayer = nullptr; // CC90
@@ -1178,6 +1182,7 @@ void PackChanger::probeResourcePackManager(void* game) {
 }
 
 void PackChanger::onGameUpdate(void* game) noexcept {
+    gGameThreadId.store(GetCurrentThreadId(), std::memory_order_release);
     if (gCommitMarker && gVanillaApplySeen && gCommitDeadlineMs != 0 && steadyNowMs() > gCommitDeadlineMs) {
         trace("[PackChanger] no compose after _setGlobalStack - clearing stale commit");
         gCommitMarker = false;
@@ -1373,6 +1378,9 @@ bool PackChanger::finalizeRefresh() {
         readPtr(reinterpret_cast<uintptr_t>(client) + kOffClientLevelRenderer));
     if (!levelRenderer) return false;
 
+    const uint32_t gameThread = gGameThreadId.load(std::memory_order_acquire);
+    if (gameThread != 0 && gameThread != GetCurrentThreadId()) return false;
+
     if (!gFinalizePending.exchange(false, std::memory_order_acq_rel)) return false;
 
     if (!refreshSkybox(player)) {
@@ -1381,10 +1389,47 @@ bool PackChanger::finalizeRefresh() {
         return false;
     }
 
-    if (!invalidateRenderChunks(levelRenderer)) {
-        Logger::Warn("[PackChanger] Render chunk invalidation failed");
-        resetAll();
-        return false;
+    // Run the game's own post-resource-reload callback (the lambda MinecraftGame::_update registers
+    // when the atlas finishes reloading). Our forced pack-change pipeline bypasses the normal
+    // completion state machine, so this never ran on its own. It performs the complete LevelRenderer
+    // refresh: refreshBlockGraphics + chunk task/tree flushes + texture refreshes + block/item
+    // graphics re-registration + setAllDirty/coordinator refresh. Skipping it left ItemRenderer and
+    // per-block graphics caches pointing at stale atlas data.
+    const uintptr_t fullRefreshFn = Signatures::MinecraftGame__onResourceReloadFinished.result;
+    void* minecraftGame = reinterpret_cast<void*>(
+        readPtr(reinterpret_cast<uintptr_t>(client) + kOffClientMinecraftGame));
+    if (fullRefreshFn && minecraftGame) {
+        // The real lambda captures only `this` (MinecraftGame*) at +8; the lambda body reads
+        // nothing else from its closure.
+        struct Closure {
+            uintptr_t pad = 0;
+            void* game = nullptr;
+        } closure { 0, minecraftGame };
+
+        using ResourceReloadFinishedFn = void (__fastcall*)(void*, void*);
+        const uint64_t t0 = steadyNowMs();
+        trace("[PackChanger] invoking full post-reload refresh (game={:#x})",
+              reinterpret_cast<uintptr_t>(minecraftGame));
+        reinterpret_cast<ResourceReloadFinishedFn>(fullRefreshFn)(&closure, client);
+        trace("[PackChanger] full post-reload refresh done in {} ms", steadyNowMs() - t0);
+    } else {
+        trace("[PackChanger] full reload handler unavailable (fn={} game={:#x}) - using manual refresh",
+              fullRefreshFn != 0, reinterpret_cast<uintptr_t>(minecraftGame));
+        // Fallback: refresh the per-block texture mappings for the new atlas before re-dirtying chunks.
+        if (const uintptr_t refreshFn = Signatures::LevelRenderer__refreshBlockGraphics.result; refreshFn) {
+            const uint64_t t0 = steadyNowMs();
+            using RefreshBlockGraphicsFn = void (__fastcall*)(void*);
+            reinterpret_cast<RefreshBlockGraphicsFn>(refreshFn)(levelRenderer);
+            trace("[PackChanger] refreshed block graphics in {} ms", steadyNowMs() - t0);
+        } else {
+            trace("[PackChanger] refreshBlockGraphics signature unavailable");
+        }
+
+        if (!invalidateRenderChunks(levelRenderer)) {
+            Logger::Warn("[PackChanger] Render chunk invalidation failed");
+            resetAll();
+            return false;
+        }
     }
 
     gFinalizePending.store(false, std::memory_order_release);

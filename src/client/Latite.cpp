@@ -90,11 +90,16 @@ namespace {
         const uint64_t t0 = steadyMs();
         Latite::getHooks().disable();
         const uint64_t t1 = steadyMs();
-        std::this_thread::sleep_for(150ms);
+        // Hooks are disabled now, so no thread can newly enter Lume code. Wait until every other
+        // thread has been observed outside it (a thread may be inside a detour that called original
+        // game code most of the frame, so wait per-thread for its next exit, not all at once).
+        const bool drained = HookRuntime::waitForHooksDrained(500);
+        const uint64_t t2 = steadyMs();
         MH_Uninitialize();
         LatiteTemp::cleanup();
-        const uint64_t t2 = steadyMs();
-        Logger::Info("[timing] ejectThread: disable={} ms sleep+uninit={} ms", t1 - t0, t2 - t1);
+        const uint64_t t3 = steadyMs();
+        Logger::Info("[timing] ejectThread: disable={} ms drain={} ms (drained={}) uninit+cleanup={} ms", t1 - t0,
+                     t2 - t1, drained, t3 - t2);
         FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
     }
 
@@ -284,6 +289,8 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         MVSIG(RenderChunkBuilder_build),
         MVSIG(RenderChunkCoordinator__setAllDirty),
         MVSIG(BlockGraphics_getForBlock),
+        MVSIG(LevelRenderer__refreshBlockGraphics),
+        MVSIG(MinecraftGame__onResourceReloadFinished),
         MVSIG(ResourcePackManager__composeFullStack),
         MVSIG(MinecraftGame__finishReloadingResources__FinalizeLoad),
         MVSIG(GeneralSettingsScreenController__GeneralSettingsScreenController),

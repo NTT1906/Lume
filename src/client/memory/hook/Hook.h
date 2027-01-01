@@ -11,6 +11,10 @@ using func_ptr_t = void*;
 namespace HookRuntime {
     // Logs the accumulated hook creation time (MinHook + table swaps) and resets the counters.
     void logHookCreateStats();
+    // After hooks are disabled, waits until every other thread has been observed outside Lume code
+    // (executing Lume detours/trampolines or having a return address into them on its stack).
+    // Returns true if drained, false on timeout.
+    bool waitForHooksDrained(uint32_t timeoutMs);
 }
 
 class Hook {

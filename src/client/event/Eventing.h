@@ -2,6 +2,7 @@
 #include "client/event/Event.h"
 #include "client/event/Listener.h"
 #include <array>
+#include <atomic>
 #include <bit>
 #include <concepts>
 #include <cstddef>
@@ -17,12 +18,21 @@
 class Eventing final {
 public:
     Eventing() = default;
-    ~Eventing() = default;
+    ~Eventing() { destroyed.store(true, std::memory_order_release); }
+
+    // Set once the Eventing singleton has been destroyed. Function-local static destructors that
+    // run at CRT process detach (after DllMain already destroyed Eventing) still release
+    // shared_ptr<Module>, and Module::~Module calls Eventing::unlisten; without this guard that
+    // dereferenced the destroyed listener map and crashed right after eject.
+    [[nodiscard]] static bool isDestroyed() noexcept { return destroyed.load(std::memory_order_acquire); }
 
     template<typename T>
     bool dispatch(T&& ev)
         requires std::derived_from<std::remove_reference_t<T>, Event>
     {
+        if (destroyed.load(std::memory_order_acquire)) {
+            return false;
+        }
         using EventType = std::remove_reference_t<T>;
         constexpr size_t kInlineCapacity = 16;
         std::array<Registration, kInlineCapacity> inlineSnapshot;
@@ -103,7 +113,7 @@ public:
     }
 
     void unlisten(Listener* ptr) {
-        if (!ptr) {
+        if (!ptr || destroyed.load(std::memory_order_acquire)) {
             return;
         }
 
@@ -149,7 +159,7 @@ private:
     };
 
     void addListener(uint32_t hash, EventListener callback) {
-        if (!callback.listener || callback.fptr == nullptr) {
+        if (!callback.listener || callback.fptr == nullptr || destroyed.load(std::memory_order_acquire)) {
             return;
         }
 
@@ -169,4 +179,5 @@ private:
     std::shared_mutex mutex;
     std::unordered_map<uint32_t, std::vector<Registration>> listenersByHash;
     std::unordered_map<Listener*, std::shared_ptr<ListenerState>> listenerStates;
+    static inline std::atomic<bool> destroyed { false };
 };
