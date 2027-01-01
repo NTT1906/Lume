@@ -8,7 +8,7 @@ LOAD_RESOURCE(checkmark_png);
 LOAD_RESOURCE(cog_png);
 LOAD_RESOURCE(document_png);
 LOAD_RESOURCE(hudedit_png);
-LOAD_RESOURCE(latitewhite_png);
+LOAD_RESOURCE(lume_white_png);
 LOAD_RESOURCE(logo_png);
 LOAD_RESOURCE(searchicon_png);
 LOAD_RESOURCE(x_png);

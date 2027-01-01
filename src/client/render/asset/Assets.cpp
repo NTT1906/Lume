@@ -14,7 +14,7 @@ Assets::Assets()
     , arrowBackIcon(GET_RESOURCE(arrow_back_png))
     , cogIcon(GET_RESOURCE(cog_png))
     , checkmarkIcon(GET_RESOURCE(checkmark_png))
-    , logoWhite(GET_RESOURCE(latitewhite_png))
+    , logoWhite(GET_RESOURCE(lume_white_png))
     , document(GET_RESOURCE(document_png))
 
 {
