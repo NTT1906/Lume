@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <clipPath id="outer">
+    <circle cx="256.0" cy="256.0" r="225.280"/>
+  </clipPath>
+  <clipPath id="band_mid">
+    <circle cx="49.562" cy="58.573" r="236.544"/>
+  </clipPath>
+  <clipPath id="band_thick">
+    <circle cx="130.662" cy="148.685" r="214.016"/>
+  </clipPath>
+  <g clip-path="url(#outer)">
+    <g transform="translate(256.0,256.0) rotate(-45.0)">
+      <rect x="-193.741" y="-450.560" width="27.034" height="901.120" fill="#FFFFFF"/>
+    <rect x="-103.629" y="-450.560" width="27.034" height="901.120" fill="#FFFFFF"/>
+    <rect x="-13.517" y="-450.560" width="27.034" height="901.120" fill="#FFFFFF"/>
+    <rect x="76.595" y="-450.560" width="27.034" height="901.120" fill="#FFFFFF"/>
+    <rect x="166.707" y="-450.560" width="27.034" height="901.120" fill="#FFFFFF"/>
+      <g clip-path="url(#band_mid)">
+        <rect x="-203.653" y="-450.560" width="46.858" height="901.120" fill="#FFFFFF"/>
+    <rect x="-113.541" y="-450.560" width="46.858" height="901.120" fill="#FFFFFF"/>
+    <rect x="-23.429" y="-450.560" width="46.858" height="901.120" fill="#FFFFFF"/>
+    <rect x="66.683" y="-450.560" width="46.858" height="901.120" fill="#FFFFFF"/>
+    <rect x="156.795" y="-450.560" width="46.858" height="901.120" fill="#FFFFFF"/>
+      </g>
+      <g clip-path="url(#band_thick)">
+        <rect x="-212.664" y="-450.560" width="64.881" height="901.120" fill="#FFFFFF"/>
+    <rect x="-122.552" y="-450.560" width="64.881" height="901.120" fill="#FFFFFF"/>
+    <rect x="-32.440" y="-450.560" width="64.881" height="901.120" fill="#FFFFFF"/>
+    <rect x="57.672" y="-450.560" width="64.881" height="901.120" fill="#FFFFFF"/>
+    <rect x="147.784" y="-450.560" width="64.881" height="901.120" fill="#FFFFFF"/>
+      </g>
+    </g>
+  </g>
+</svg>

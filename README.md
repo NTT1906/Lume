@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/lume_cyan.svg" width="128" alt="Lume Client logo">
+  <img src="assets/lume_amber.svg" width="128" alt="Lume Client logo">
 </p>
 
 # Lume Client

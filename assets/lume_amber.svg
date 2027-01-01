@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <circle cx="256.0" cy="256.0" r="225.280" fill="#140829"/>
+  <defs>
+    <linearGradient id="lume_grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0.0%" stop-color="#FDE047"/>
+      <stop offset="50.0%" stop-color="#FB923C"/>
+      <stop offset="100.0%" stop-color="#EC4899"/>
+    </linearGradient>
+  </defs>
+  <clipPath id="outer">
+    <circle cx="256.0" cy="256.0" r="208.384"/>
+  </clipPath>
+  <clipPath id="band_mid">
+    <circle cx="45.844" cy="54.180" r="218.803"/>
+  </clipPath>
+  <clipPath id="band_thick">
+    <circle cx="120.863" cy="137.533" r="197.965"/>
+  </clipPath>
+  <mask id="lume_mask">
+    <rect width="512" height="512" fill="#000000"/>
+    <g clip-path="url(#outer)">
+      <g transform="translate(256.0,256.0) rotate(-45.0)">
+        <rect x="-179.210" y="-416.768" width="25.006" height="833.536" fill="#FFFFFF"/>
+    <rect x="-95.857" y="-416.768" width="25.006" height="833.536" fill="#FFFFFF"/>
+    <rect x="-12.503" y="-416.768" width="25.006" height="833.536" fill="#FFFFFF"/>
+    <rect x="70.851" y="-416.768" width="25.006" height="833.536" fill="#FFFFFF"/>
+    <rect x="154.204" y="-416.768" width="25.006" height="833.536" fill="#FFFFFF"/>
+        <g clip-path="url(#band_mid)">
+          <rect x="-188.379" y="-416.768" width="43.344" height="833.536" fill="#FFFFFF"/>
+    <rect x="-105.026" y="-416.768" width="43.344" height="833.536" fill="#FFFFFF"/>
+    <rect x="-21.672" y="-416.768" width="43.344" height="833.536" fill="#FFFFFF"/>
+    <rect x="61.682" y="-416.768" width="43.344" height="833.536" fill="#FFFFFF"/>
+    <rect x="145.035" y="-416.768" width="43.344" height="833.536" fill="#FFFFFF"/>
+        </g>
+        <g clip-path="url(#band_thick)">
+          <rect x="-196.714" y="-416.768" width="60.015" height="833.536" fill="#FFFFFF"/>
+    <rect x="-113.361" y="-416.768" width="60.015" height="833.536" fill="#FFFFFF"/>
+    <rect x="-30.007" y="-416.768" width="60.015" height="833.536" fill="#FFFFFF"/>
+    <rect x="53.346" y="-416.768" width="60.015" height="833.536" fill="#FFFFFF"/>
+    <rect x="136.700" y="-416.768" width="60.015" height="833.536" fill="#FFFFFF"/>
+        </g>
+      </g>
+    </g>
+  </mask>
+  <rect x="47.616" y="47.616" width="416.768" height="416.768" fill="url(#lume_grad)" mask="url(#lume_mask)"/>
+</svg>
