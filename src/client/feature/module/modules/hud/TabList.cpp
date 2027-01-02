@@ -8,6 +8,10 @@
 #include "client/misc/NameTagCache.h"
 #include "mc/common/client/gui/controls/UIControl.h"
 #include "mc/common/client/gui/controls/VisualTree.h"
+#include "mc/common/network/GameConnectionInfo.h"
+#include "mc/common/network/NetworkSystem.h"
+#include "mc/common/network/PacketSender.h"
+#include "mc/common/network/RemoteConnectorComposite.h"
 #include "mc/common/world/actor/player/SerializedSkinRef.h"
 #include "mc/common/world/level/Level.h"
 #include "util/Logger.h"
@@ -19,6 +23,25 @@
 #include <utility>
 #include <vector>
 
+namespace {
+    int getServerPingValue() {
+        auto* client = SDK::ClientInstance::get();
+        if (!client || !client->packetSender || !client->packetSender->networkSystem) return 0;
+
+        for (auto const& connection : client->packetSender->networkSystem->getConnections()) {
+            if (!connection || connection->shouldSkip || !connection->networkPeer) continue;
+            return std::max(0, static_cast<int>(connection->networkPeer->getNetworkStatus().currentPing));
+        }
+        return 0;
+    }
+
+    float getConnectionBarsWidth(float textSize) {
+        float barWidth = std::max(1.5f, textSize * 0.13f);
+        float barGap = std::max(1.f, textSize * 0.05f);
+        return 5.f * barWidth + 4.f * barGap;
+    }
+}
+
 TabList::TabList()
     : Module("PlayerList", LocalizeString::get("client.module.tabList.name"),
              LocalizeString::get("client.module.tabList.desc"), HUD, VK_TAB) {
@@ -28,6 +51,14 @@ TabList::TabList()
                LocalizeString::get("client.module.tabList.bgColor.desc"), bgCol);
     addSetting("hideModules", LocalizeString::get("client.module.tabList.hideModules.name"),
                LocalizeString::get("client.module.tabList.hideModules.desc"), hideModules);
+    addSetting("togglable", LocalizeString::get("client.module.tabList.togglable.name"),
+               LocalizeString::get("client.module.tabList.togglable.desc"), togglable);
+    addSetting("showConnection", LocalizeString::get("client.module.tabList.showConnection.name"),
+               LocalizeString::get("client.module.tabList.showConnection.desc"), showConnection);
+    addSetting("showPing", LocalizeString::get("client.module.tabList.showPing.name"),
+               LocalizeString::get("client.module.tabList.showPing.desc"), showPing);
+    addSetting("showPlayerCount", LocalizeString::get("client.module.tabList.showPlayerCount.name"),
+               LocalizeString::get("client.module.tabList.showPlayerCount.desc"), showPlayerCount);
     addSliderSetting("textSize", LocalizeString::get("client.textmodule.props.textSize.name"), L"", textSizeS,
                      FloatValue(2.f), FloatValue(100.f), FloatValue(2.f));
     listen<RenderLayerEvent>(static_cast<EventListenerFunc>(&TabList::onRenderLayer));
@@ -249,6 +280,11 @@ float TabList::getFloatOrDefault(ValueType const& value, float fallback) const {
     return std::get<FloatValue>(value).value;
 }
 
+bool TabList::getBoolOrDefault(ValueType const& value, bool fallback) const {
+    if (!std::holds_alternative<BoolValue>(value)) return fallback;
+    return std::get<BoolValue>(value).value;
+}
+
 void TabList::onRenderNameTag(Event& evG) {
     RenderNameTagEvent& ev = static_cast<RenderNameTagEvent&>(evG);
     std::string* tag = ev.getNametag();
@@ -332,29 +368,45 @@ void TabList::onRenderLayer(Event& evG) {
     float headInset = 2.f;
     float rowTextOffset = headInset + headSize + headGap;
 
+    bool drawConnectionBars = getBoolOrDefault(showConnection, true);
+    bool drawPingValue = getBoolOrDefault(showPing, true);
+    bool drawPlayerCount = getBoolOrDefault(showPlayerCount, true);
+    int serverPing = (drawConnectionBars || drawPingValue) ? getServerPingValue() : 0;
+    std::wstring pingText = util::StrToWStr(std::format("{} ms", serverPing));
+    std::wstring playerCountText = util::StrToWStr(std::format("{} player{}", size, size == 1 ? "" : "s"));
+    float pingSize = textP * 0.8f;
+    float pingWidth = drawPingValue ? dc.getTextSize(pingText, font, pingSize).x : 0.f;
+    float playerCountWidth = drawPlayerCount ? dc.getTextSize(playerCountText, font, pingSize).x : 0.f;
+    float statusGap = textP * 0.3f;
+
     updateLayoutMeasurements(dc, txt, textP, rowTextOffset);
 
-    float sectionSize = std::max(1.f, cachedLongestText);
+    float barsWidth = getConnectionBarsWidth(textP);
+    bool hasHeaderStatus = drawConnectionBars || drawPingValue || drawPlayerCount;
+    float headerStatusWidth = 0.f;
+    bool firstStatusItem = true;
+    auto addStatusWidth = [&](float width) {
+        if (!firstStatusItem) headerStatusWidth += statusGap;
+        headerStatusWidth += width;
+        firstStatusItem = false;
+    };
+    if (drawConnectionBars) addStatusWidth(barsWidth);
+    if (drawPingValue) addStatusWidth(pingWidth);
+    if (drawPlayerCount) addStatusWidth(playerCountWidth);
+
+    float sectionSize = std::max({ 1.f, cachedLongestText, headerStatusWidth + textP });
 
     size_t maxPerTab = 16;
     int numTabs = std::max(1, static_cast<int>(std::ceil(static_cast<float>(size) / static_cast<float>(maxPerTab))));
 
-    float oY = sectionHeight;
+    float headerHeight = sectionHeight * (hasHeaderStatus ? 2.f : 1.f);
+    float oY = headerHeight;
 
     float calcWidth = sectionSize * static_cast<float>(numTabs);
     float calcHeight = sectionHeight * ((static_cast<float>(size) > maxPerTab) ? maxPerTab : static_cast<float>(size));
 
     auto& ss = SDK::ClientInstance::get()->getGuiData()->screenSize;
     const Vec2 offset = { ss.x / 2.f - calcWidth / 2.f, 20.f };
-
-    dc.fillRectangle({ offset.x, offset.y, offset.x + calcWidth, offset.y + calcHeight + oY },
-                     backgroundColor.getMainColor());
-    dc.drawRectangle({ offset.x, offset.y, offset.x + calcWidth, offset.y + calcHeight + oY },
-                     d2d::Color(backgroundColor.getMainColor()).asAlpha(1.f), 2.f);
-
-    dc.drawText({ offset.x, offset.y, offset.x + calcWidth, offset.y + oY }, txt, textColor.getMainColor(), font, textP,
-                DWRITE_TEXT_ALIGNMENT_CENTER);
-    dc.flush(false, true);
 
     auto rowRect = [&](size_t rowIndex) {
         size_t column = rowIndex / maxPerTab;
@@ -363,6 +415,58 @@ void TabList::onRenderLayer(Event& evG) {
         float y = oY + sectionHeight * static_cast<float>(rowInColumn);
         return d2d::Rect { offset.x + x, offset.y + y, offset.x + x + sectionSize, offset.y + y + sectionHeight };
     };
+
+    dc.fillRectangle({ offset.x, offset.y, offset.x + calcWidth, offset.y + calcHeight + headerHeight },
+                     backgroundColor.getMainColor());
+    dc.drawRectangle({ offset.x, offset.y, offset.x + calcWidth, offset.y + calcHeight + headerHeight },
+                     d2d::Color(backgroundColor.getMainColor()).asAlpha(1.f), 2.f);
+
+    dc.drawText({ offset.x, offset.y, offset.x + calcWidth, offset.y + sectionHeight }, txt, textColor.getMainColor(),
+                font, textP, DWRITE_TEXT_ALIGNMENT_CENTER);
+
+    if (hasHeaderStatus) {
+        float lineTop = offset.y + sectionHeight;
+        float cursorX = offset.x + (calcWidth - headerStatusWidth) * 0.5f;
+
+        if (drawConnectionBars) {
+            float barWidth = std::max(1.5f, textP * 0.13f);
+            float barGap = std::max(1.f, textP * 0.05f);
+            float maxBarHeight = textP * 0.6f;
+            int litBars = serverPing <= 99    ? 5
+                          : serverPing <= 175 ? 4
+                          : serverPing <= 250 ? 3
+                          : serverPing <= 300 ? 2
+                                              : 1;
+            d2d::Color litBarColor = serverPing <= 175   ? d2d::Color(0.25f, 0.95f, 0.35f, 0.95f)
+                                     : serverPing <= 300 ? d2d::Color(1.f, 0.8f, 0.2f, 0.95f)
+                                                         : d2d::Color(1.f, 0.25f, 0.2f, 0.95f);
+            d2d::Color unlitBarColor = d2d::Color(1.f, 1.f, 1.f, 0.16f);
+            float barBottom = lineTop + textP * 0.8f;
+            for (int bar = 0; bar < 5; ++bar) {
+                float barHeight = maxBarHeight * static_cast<float>(bar + 1) / 5.f;
+                float barLeft = cursorX + static_cast<float>(bar) * (barWidth + barGap);
+                dc.fillRectangle({ barLeft, barBottom - barHeight, barLeft + barWidth, barBottom },
+                                 bar < litBars ? litBarColor : unlitBarColor);
+            }
+            cursorX += barsWidth + statusGap;
+        }
+
+        if (drawPingValue) {
+            float pingTop = lineTop + (textP - pingSize) * 0.5f;
+            dc.drawText({ cursorX, pingTop, cursorX + pingWidth + 4.f, pingTop + textP }, pingText,
+                        textColor.getMainColor(), font, pingSize, DWRITE_TEXT_ALIGNMENT_LEADING,
+                        DWRITE_PARAGRAPH_ALIGNMENT_NEAR, false);
+            cursorX += pingWidth + statusGap;
+        }
+
+        if (drawPlayerCount) {
+            float countTop = lineTop + (textP - pingSize) * 0.5f;
+            dc.drawText({ cursorX, countTop, cursorX + playerCountWidth + 4.f, countTop + textP }, playerCountText,
+                        textColor.getMainColor(), font, pingSize, DWRITE_TEXT_ALIGNMENT_LEADING,
+                        DWRITE_PARAGRAPH_ALIGNMENT_NEAR, false);
+        }
+    }
+    dc.flush(false, true);
 
     std::unordered_map<std::string, SDK::PlayerListEntry*> currentEntries;
     currentEntries.reserve(lvl->getPlayerList()->size());

@@ -24,7 +24,10 @@ public:
     void onRenderNameTag(Event&);
     void onTick(Event&);
     void afterLoadConfig() override;
-    bool shouldHoldToToggle() override { return true; }
+    bool shouldHoldToToggle() override {
+        const auto* setting = std::get_if<BoolValue>(&togglable);
+        return !setting || !setting->value;
+    }
     bool shouldRenderWithTabList() const override { return true; }
     [[nodiscard]] bool shouldHideModules() const noexcept {
         const auto* setting = std::get_if<BoolValue>(&hideModules);
@@ -74,6 +77,7 @@ private:
     PlayerHeadSkinKey makeSkinKey(SDK::SerializedSkinRef const& skin, SDK::SkinImage const& image) const;
     ColorValue getColorOrDefault(ValueType const& value, ColorValue const& fallback) const;
     float getFloatOrDefault(ValueType const& value, float fallback) const;
+    bool getBoolOrDefault(ValueType const& value, bool fallback) const;
 
     mutable std::unordered_map<std::string, CachedPlayerHeadTexture> cachedHeadTextures;
     std::unordered_set<std::string> cachedActivePlayerNames;
@@ -89,5 +93,9 @@ private:
     ValueType textSizeS = FloatValue(20.f);
     ValueType textCol = ColorValue(1.f, 1.f, 1.f, 1.f);
     ValueType bgCol = ColorValue(0.f, 0.f, 0.f, 0.5f);
-    ValueType hideModules = BoolValue(true);
+    ValueType hideModules = BoolValue(false);
+    ValueType togglable = BoolValue(false);
+    ValueType showConnection = BoolValue(true);
+    ValueType showPing = BoolValue(true);
+    ValueType showPlayerCount = BoolValue(true);
 };
