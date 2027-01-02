@@ -12,6 +12,14 @@ Keyboard::Keyboard() {
 
 // TODO: better method
 void Keyboard::findTextInput() {
+    // While a Latite TextBox is focused, text comes from WM_CHAR/WM_IME_CHAR instead of raw
+    // key polling + ToUnicode. That path preserves IME/Unicode composition (e.g. Vietnamese),
+    // which raw ToUnicode synthesis drops.
+    if (Latite::get().hasSelectedTextBox()) {
+        memcpy(keyMapOld, keyMapAdjusted, 0x100 * sizeof(int));
+        return;
+    }
+
     constexpr long long kBackspaceInitialDelayMs = 350;
     constexpr long long kBackspaceRepeatIntervalMs = 40;
 

@@ -1168,6 +1168,13 @@ void Latite::onClick(Event& evGeneric) {
     timings.onClick(ev.getMouseButton(), ev.isDown());
 }
 
+bool Latite::hasSelectedTextBox() const {
+    for (auto* tb : textBoxes) {
+        if (tb && tb->isSelected()) return true;
+    }
+    return false;
+}
+
 void Latite::onChar(Event& evGeneric) {
     auto& ev = reinterpret_cast<CharEvent&>(evGeneric);
     for (auto tb : textBoxes) {

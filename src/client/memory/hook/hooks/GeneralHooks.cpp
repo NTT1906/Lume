@@ -9,6 +9,7 @@
 #include "PlayerHooks.h"
 #include "client/event/events/MouseReleaseEvent.h"
 #include "client/screen/ScreenManager.h"
+#include "client/input/Keyboard.h"
 #include "client/feature/module/modules/visual/Xray.h"
 #include "client/feature/module/modules/misc/PackChanger.h"
 #include "mc/common/client/game/GameCore.h"
@@ -102,6 +103,28 @@ LRESULT GenericHooks::MainWindow__windowProcCallback(HWND hwnd, UINT msg, WPARAM
             SetCursor(nullptr);
             return TRUE;
         }
+    }
+
+    if ((msg == WM_CHAR || msg == WM_IME_CHAR) && Latite::get().hasSelectedTextBox()) {
+        const wchar_t ch = static_cast<wchar_t>(wParam);
+        auto& keyboard = Latite::getKeyboard();
+        if (ch == L'\r') {
+            // Enter Request (closes/confirms the focused TextBox).
+            keyboard.onChar(static_cast<wchar_t>(0x2), false);
+        } else if (ch == 0x01) { // Ctrl+A -> Select All Request
+            keyboard.onChar(static_cast<wchar_t>(0x3), false);
+        } else if (ch == 0x03) { // Ctrl+C -> Copy Request
+            keyboard.onChar(static_cast<wchar_t>(0x1), false);
+        } else if (ch == 0x16) { // Ctrl+V
+            const std::wstring clip = util::GetClipboardText();
+            for (wchar_t c : clip) {
+                keyboard.onChar(c);
+            }
+        } else if (ch == L'\b' || (ch >= 32 && ch != 127)) {
+            keyboard.onChar(ch);
+        }
+        // Swallow the message so the game doesn't also process it while typing in the menu.
+        return 0;
     }
 
     if (msg == WM_KEYDOWN || msg == WM_KEYUP) {

@@ -104,6 +104,8 @@ public:
 
     void addTextBox(TextBox* box) { textBoxes.push_back(box); }
 
+    [[nodiscard]] bool hasSelectedTextBox() const;
+
     void removeTextBox(TextBox* box) {
         for (auto it = textBoxes.begin(); it != textBoxes.end(); ++it) {
             if (*it == box) {

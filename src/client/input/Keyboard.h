@@ -20,6 +20,6 @@ public:
 
     void onKey(Event& ev);
 
-private:
+    // Dispatches a text character to the active TextBox (and TextInput plugin listeners).
     void onChar(wchar_t ch, bool isChar = true);
 };
