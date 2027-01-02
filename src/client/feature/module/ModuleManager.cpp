@@ -113,6 +113,7 @@ void ModuleManager::shutdownForEject() {
     if (shuttingDown.exchange(true, std::memory_order_acq_rel)) return;
 
     for (auto& mod : items) {
+        mod->onShutdownForEject();
         if (mod->isEnabled()) mod->setEnabled(false);
     }
 }

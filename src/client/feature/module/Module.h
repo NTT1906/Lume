@@ -84,6 +84,9 @@ public:
     virtual void onEnable() {};
     virtual void onDisable() {};
     virtual void onInit() {};
+    // Called on the client thread before eject disables modules/drains hooks; use to cancel/join
+    // background work so no Lume code or thread outlives unload.
+    virtual void onShutdownForEject() {};
     virtual bool isToggleable() { return true; }
     virtual bool shouldPersistEnabled() { return true; }
     virtual bool shouldRenderWithTabList() const { return false; }

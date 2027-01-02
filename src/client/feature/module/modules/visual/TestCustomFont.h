@@ -5,6 +5,7 @@
 #include <glm/mat4x4.hpp>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 class TestCustomFont : public Module {
@@ -13,6 +14,8 @@ public:
     ~TestCustomFont() override;
 
     void onEnable() override;
+    void onShutdownForEject() override;
+    void onUpdate(Event& ev);
     void onRender3d(Event& ev);
     void onRenderOverlay(Event& ev);
 
@@ -27,6 +30,8 @@ private:
     void rebuildTexturedCache(std::wstring const& text, std::wstring const& fontName, int resPx, int align,
                               void* textureGroup);
     void openFontPicker();
+    void runFontPicker();
+    void stopFontPicker();
     std::wstring activeFontName() const;
 
     EnumData mode;
@@ -98,6 +103,12 @@ private:
     std::wstring customFontPath;
     std::wstring customFontFamily;
     std::atomic<bool> fontPickerOpen { false };
+    // Owned picker thread, joined in stopFontPicker()/destructor. A hidden window timer on the
+    // picker thread polls fontPickerCancel and closes the modal IFileOpenDialog (see stopFontPicker).
+    std::thread fontPickerThread;
+    std::atomic<bool> fontPickerCancel { false };
+    // Set by the picker worker on success; applied to fontPreset on the client thread in onUpdate.
+    std::atomic<bool> pendingSelectCustom { false };
 
     // Cached D2D text format
     std::wstring cachedD2DFontName;

@@ -3,6 +3,7 @@
 #include "client/Latite.h"
 #include "client/event/events/PreRenderLevelEvent.h"
 #include "client/event/events/RenderOverlayEvent.h"
+#include "client/event/events/UpdateEvent.h"
 #include "client/feature/module/modules/misc/PackChanger.h"
 #include "client/render/Renderer.h"
 #include "mc/common/client/game/ClientInstance.h"
@@ -16,9 +17,9 @@
 #include "mc/common/client/renderer/screen/ScreenContext.h"
 #include <algorithm>
 #include <cmath>
-#include <commdlg.h>
 #include <fstream>
 #include <glm/gtc/matrix_transform.hpp>
+#include <shobjidl.h>
 #include <thread>
 
 namespace {
@@ -201,6 +202,60 @@ namespace {
         m[3] = glm::vec4(relPos.x, relPos.y, relPos.z, 1.f);
         return m;
     }
+
+    // Validates that [address, address + size) lies in one committed, accessible page range before
+    // dereferencing raw game pointers/layout slots.
+    bool readableRange(uintptr_t address, size_t size) noexcept {
+        if (address < 0x10000 || size == 0 || address + size < address) return false;
+        MEMORY_BASIC_INFORMATION mbi {};
+        if (VirtualQuery(reinterpret_cast<LPCVOID>(address), &mbi, sizeof(mbi)) != sizeof(mbi)) return false;
+        if (mbi.State != MEM_COMMIT) return false;
+        if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+        return address + size <= reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+    }
+
+    // BitmapFont::mTextureGroup is at Font + 0x238 in 1.26.70 (26.51 PDB: a1[71] in
+    // BitmapFont::uploadTextureToGPU; see note/font-drawtransformed-notes.md). Validate both the
+    // layout slot and the resulting pointer before handing it to TextureGroup::uploadTexture.
+    void* getFontTextureGroup(SDK::Font* font) noexcept {
+        constexpr uintptr_t kTextureGroupOffset = 0x238;
+        if (!font) return nullptr;
+        const uintptr_t slot = reinterpret_cast<uintptr_t>(font) + kTextureGroupOffset;
+        if (!readableRange(slot, sizeof(void*))) return nullptr;
+        void* texGroup = *reinterpret_cast<void**>(slot);
+        if (!texGroup || !readableRange(reinterpret_cast<uintptr_t>(texGroup), sizeof(void*))) return nullptr;
+        return texGroup;
+    }
+
+    constexpr wchar_t kFontPickerWindowClass[] = L"LumeFontPickerNotifyWindow";
+
+    struct FontPickerNotifyContext {
+        IFileDialog* dialog = nullptr;
+        std::atomic<bool>* cancel = nullptr;
+        bool showing = false;
+    };
+
+    // Hidden window on the picker thread. Its timer runs while IFileDialog::Show pumps this thread's
+    // message loop, so Close() is always called on the dialog's own apartment/thread.
+    LRESULT CALLBACK fontPickerNotifyProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+        auto* ctx = reinterpret_cast<FontPickerNotifyContext*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        switch (msg) {
+        case WM_NCCREATE: {
+            auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs ? cs->lpCreateParams : nullptr));
+            return TRUE;
+        }
+        case WM_TIMER: {
+            if (ctx && ctx->dialog && ctx->showing && ctx->cancel->load(std::memory_order_acquire)) {
+                // Repeat until Show returns: a tick can race Show() before the dialog is actually modal.
+                ctx->dialog->Close(HRESULT_FROM_WIN32(ERROR_CANCELLED));
+            }
+            return 0;
+        }
+        default:
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
+        }
+    }
 }
 
 TestCustomFont::TestCustomFont()
@@ -251,9 +306,11 @@ TestCustomFont::TestCustomFont()
 
     listen<PreRenderLevelEvent>(static_cast<EventListenerFunc>(&TestCustomFont::onRender3d));
     listen<RenderOverlayEvent>(static_cast<EventListenerFunc>(&TestCustomFont::onRenderOverlay));
+    listen<UpdateEvent>(static_cast<EventListenerFunc>(&TestCustomFont::onUpdate), true);
 }
 
 TestCustomFont::~TestCustomFont() {
+    stopFontPicker();
     std::lock_guard<std::mutex> lock(customFontMutex);
     if (!customFontPath.empty()) {
         RemoveFontResourceExW(customFontPath.c_str(), FR_PRIVATE, nullptr);
@@ -263,6 +320,20 @@ TestCustomFont::~TestCustomFont() {
 void TestCustomFont::onEnable() {
     hasAnchor = false;
     hasCamera = false;
+}
+
+void TestCustomFont::onShutdownForEject() {
+    // Cancel and join the picker before eject drains hooks/unloads, so it cannot leave a Lume
+    // return address on a blocked thread's stack.
+    stopFontPicker();
+}
+
+void TestCustomFont::onUpdate(Event&) {
+    if (!pendingSelectCustom.exchange(false, std::memory_order_acq_rel)) return;
+    std::lock_guard<std::mutex> lock(customFontMutex);
+    if (!customFontFamily.empty()) {
+        std::get<EnumValue>(*fontPreset.getValue()).val = font_custom;
+    }
 }
 
 std::wstring TestCustomFont::activeFontName() const {
@@ -277,22 +348,124 @@ void TestCustomFont::openFontPicker() {
     bool expected = false;
     if (!fontPickerOpen.compare_exchange_strong(expected, true)) return;
 
-    std::thread([this]() {
-        std::vector<wchar_t> selectedFile(32768);
-        constexpr wchar_t fontFilter[] = L"Font Files (*.ttf;*.otf)\0*.ttf;*.otf\0All Files (*.*)\0*.*\0\0";
+    if (fontPickerThread.joinable()) {
+        // Reap the previous picker thread, which has finished (fontPickerOpen was reset by it).
+        fontPickerThread.join();
+    }
+    fontPickerCancel.store(false, std::memory_order_release);
+    try {
+        fontPickerThread = std::thread([this] { runFontPicker(); });
+    } catch (...) {
+        fontPickerOpen.store(false, std::memory_order_release);
+        Logger::Warn("TestCustomFont: failed to start font picker thread");
+    }
+}
 
-        OPENFILENAMEW dialog {};
-        dialog.lStructSize = sizeof(dialog);
-        dialog.hwndOwner = nullptr;
-        dialog.lpstrFilter = fontFilter;
-        dialog.lpstrFile = selectedFile.data();
-        dialog.nMaxFile = static_cast<DWORD>(selectedFile.size());
-        dialog.lpstrTitle = L"Choose a font file";
-        dialog.Flags = OFN_DONTADDTORECENT | OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR |
-                       OFN_PATHMUSTEXIST;
+void TestCustomFont::runFontPicker() {
+    struct ResetOpenOnExit {
+        std::atomic<bool>& flag;
+        ~ResetOpenOnExit() { flag.store(false, std::memory_order_release); }
+    } resetOpen { fontPickerOpen };
 
-        if (GetOpenFileNameW(&dialog)) {
-            std::wstring path(selectedFile.data());
+    // The Common Item Dialog is COM-based; this worker thread needs its own apartment.
+    struct ComScope {
+        bool initialized = false;
+        ~ComScope() {
+            if (initialized) CoUninitialize();
+        }
+    } comScope;
+    const HRESULT coHr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    if (SUCCEEDED(coHr)) {
+        comScope.initialized = true;
+    } else if (coHr != RPC_E_CHANGED_MODE) {
+        Logger::Warn("TestCustomFont: CoInitializeEx failed for font picker ({:#x})", static_cast<unsigned>(coHr));
+        return;
+    }
+
+    try {
+        ComPtr<IFileOpenDialog> dialog;
+        const HRESULT createHr =
+            CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+        if (FAILED(createHr) || !dialog) {
+            Logger::Warn("TestCustomFont: failed to create file dialog ({:#x})", static_cast<unsigned>(createHr));
+            return;
+        }
+
+        DWORD options = 0;
+        if (SUCCEEDED(dialog->GetOptions(&options))) {
+            dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST |
+                                        FOS_NOCHANGEDIR | FOS_DONTADDTORECENT);
+        }
+        constexpr COMDLG_FILTERSPEC kFontFilters[] = {
+            { L"Font Files (*.ttf;*.otf)", L"*.ttf;*.otf" },
+            { L"All Files (*.*)", L"*.*" },
+        };
+        dialog->SetFileTypes(static_cast<UINT>(sizeof(kFontFilters) / sizeof(kFontFilters[0])), kFontFilters);
+        dialog->SetFileTypeIndex(1);
+        dialog->SetTitle(L"Choose a font file");
+
+        // Hidden window + timer on this thread: IFileDialog::Show pumps this thread's message loop,
+        // so the timer can call Close() from the dialog's own apartment when shutdown requests it.
+        HMODULE module = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                kFontPickerWindowClass, &module)) {
+            Logger::Warn("TestCustomFont: failed to resolve module handle for font picker window");
+            return;
+        }
+        WNDCLASSEXW wc {};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = &fontPickerNotifyProc;
+        wc.hInstance = module;
+        wc.lpszClassName = kFontPickerWindowClass;
+        if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+            Logger::Warn("TestCustomFont: failed to register font picker notify window class");
+            return;
+        }
+
+        struct NotifyWindowCleanup {
+            HWND hwnd = nullptr;
+            HMODULE module = nullptr;
+            ~NotifyWindowCleanup() {
+                if (hwnd) {
+                    KillTimer(hwnd, 1);
+                    DestroyWindow(hwnd);
+                }
+                if (module) UnregisterClassW(kFontPickerWindowClass, module);
+            }
+        } notifyCleanup;
+        notifyCleanup.module = module;
+
+        FontPickerNotifyContext ctx { dialog.Get(), &fontPickerCancel, false };
+        HWND notify = CreateWindowExW(0, kFontPickerWindowClass, L"", 0, 0, 0, 0, 0, nullptr, nullptr, module, &ctx);
+        if (!notify) {
+            Logger::Warn("TestCustomFont: failed to create font picker notify window");
+            return;
+        }
+        notifyCleanup.hwnd = notify;
+        SetTimer(notify, 1, 100, nullptr);
+
+        std::optional<std::wstring> selectedPath;
+        if (!fontPickerCancel.load(std::memory_order_acquire)) {
+            ctx.showing = true;
+            const HRESULT showHr = dialog->Show(nullptr);
+            ctx.showing = false;
+            constexpr HRESULT kCancelled = HRESULT_FROM_WIN32(ERROR_CANCELLED);
+            if (SUCCEEDED(showHr) && !fontPickerCancel.load(std::memory_order_acquire)) {
+                ComPtr<IShellItem> item;
+                if (SUCCEEDED(dialog->GetResult(&item)) && item) {
+                    PWSTR rawPath = nullptr;
+                    if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &rawPath)) && rawPath) {
+                        selectedPath = std::wstring(rawPath);
+                        CoTaskMemFree(rawPath);
+                    }
+                }
+            } else if (FAILED(showHr) && showHr != kCancelled) {
+                Logger::Warn("TestCustomFont: file dialog failed ({:#x})", static_cast<unsigned>(showHr));
+            }
+        }
+
+        if (selectedPath && !fontPickerCancel.load(std::memory_order_acquire)) {
+            std::wstring path = std::move(*selectedPath);
             std::wstring family = readFontFamilyFromFile(path);
             int added = AddFontResourceExW(path.c_str(), FR_PRIVATE, nullptr);
             if (added > 0 && !family.empty()) {
@@ -304,15 +477,25 @@ void TestCustomFont::openFontPicker() {
                     customFontPath = std::move(path);
                     customFontFamily = family;
                 }
-                std::get<EnumValue>(*fontPreset.getValue()).val = font_custom;
+                // fontPreset is read by the render/client thread; apply the selection there.
+                pendingSelectCustom.store(true, std::memory_order_release);
                 Logger::Info("TestCustomFont: loaded custom font '{}'", util::WStrToStr(family));
             } else {
                 Logger::Warn("TestCustomFont: failed to load font '{}' (added={}, family='{}')", util::WStrToStr(path),
                              added, util::WStrToStr(family));
             }
         }
-        fontPickerOpen.store(false);
-    }).detach();
+    } catch (...) {
+        Logger::Warn("TestCustomFont: font picker failed with an exception");
+    }
+}
+
+void TestCustomFont::stopFontPicker() {
+    if (!fontPickerThread.joinable()) return;
+    fontPickerCancel.store(true, std::memory_order_release);
+    fontPickerThread.join();
+    fontPickerCancel.store(false, std::memory_order_release);
+    fontPickerOpen.store(false, std::memory_order_release);
 }
 
 void TestCustomFont::rebuildGlyphCache(std::wstring const& text, std::wstring const& fontName, int resPx, int align) {
@@ -546,8 +729,14 @@ void TestCustomFont::onRender3d(Event& evG) {
 
     if (selectedMode == mode_3d_textured) {
         auto* fontRepo = client->minecraftGame ? client->minecraftGame->getFontRepository() : nullptr;
-        auto* font = fontRepo ? fontRepo->getMinecraftFont() : nullptr;
-        void* texGroup = font ? *reinterpret_cast<void**>(reinterpret_cast<uintptr_t>(font) + 0x238) : nullptr;
+        SDK::Font* font = nullptr;
+        if (fontRepo) {
+            try {
+                font = fontRepo->getMinecraftFont();
+            } catch (...) {
+            }
+        }
+        void* texGroup = getFontTextureGroup(font);
         if (!texGroup) return;
 
         if (cachedTexText != text || cachedTexFontName != fontName || cachedTexResPx != resPx ||
