@@ -25,8 +25,8 @@ std::string http::errorMessage(char const* operation, unsigned long error) {
 }
 
 std::expected<http::Response, std::string> http::request(std::wstring const& method, std::wstring const& url,
-                                                         std::vector<std::uint8_t> const& body,
-                                                         Headers const& headers, RequestOptions const& options) {
+                                                         std::vector<std::uint8_t> const& body, Headers const& headers,
+                                                         RequestOptions const& options) {
     auto cancelled = [&options]() noexcept {
         return options.cancelFlag && options.cancelFlag->load(std::memory_order_acquire);
     };

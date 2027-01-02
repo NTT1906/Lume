@@ -429,37 +429,29 @@ public:
         "TextureGroup::uploadTexture"
     };
 
-    inline static SigImpl ResourceLocation_ctor {
-        [](memory::signature_store&, uintptr_t res) {
-            return res;
-        },
-        "41 57 41 56 41 55 41 54 56 57 53 48 83 EC 20 C7"_sig,
-        "ResourceLocation::ResourceLocation"
-    };
+    inline static SigImpl ResourceLocation_ctor { [](memory::signature_store&, uintptr_t res) {
+                                                     return res;
+                                                 },
+                                                  "41 57 41 56 41 55 41 54 56 57 53 48 83 EC 20 C7"_sig,
+                                                  "ResourceLocation::ResourceLocation" };
 
-    inline static SigImpl Block_tryGetComponent {
-        [](memory::signature_store& store, uintptr_t) {
-            return store.deref(4);
-        },
-        "4C 89 F9 E8 ? ? ? ? 90 49 8B 4F 68 48 85 C0 0F 84"_sig,
-        "Block::tryGetComponent"
-    };
+    inline static SigImpl Block_tryGetComponent { [](memory::signature_store& store, uintptr_t) {
+                                                     return store.deref(4);
+                                                 },
+                                                  "4C 89 F9 E8 ? ? ? ? 90 49 8B 4F 68 48 85 C0 0F 84"_sig,
+                                                  "Block::tryGetComponent" };
 
-    inline static SigImpl RenderChunkBuilder_build {
-        [](memory::signature_store& store, uintptr_t) {
-            return store.deref(1);
-        },
-        "E8 ? ? ? ? F3 0F 10 46 1C F3 0F 11 87 50 02 00 00"_sig,
-        "RenderChunkBuilder::build"
-    };
+    inline static SigImpl RenderChunkBuilder_build { [](memory::signature_store& store, uintptr_t) {
+                                                        return store.deref(1);
+                                                    },
+                                                     "E8 ? ? ? ? F3 0F 10 46 1C F3 0F 11 87 50 02 00 00"_sig,
+                                                     "RenderChunkBuilder::build" };
 
-    inline static SigImpl RenderChunkCoordinator__setAllDirty {
-        [](memory::signature_store& store, uintptr_t) {
-            return store.deref(1);
-        },
-        "E8 ? ? ? ? 48 8B 1B 48 39 FB 75 ? 48 8B 06"_sig,
-        "RenderChunkCoordinator::_setAllDirty"
-    };
+    inline static SigImpl RenderChunkCoordinator__setAllDirty { [](memory::signature_store& store, uintptr_t) {
+                                                                   return store.deref(1);
+                                                               },
+                                                                "E8 ? ? ? ? 48 8B 1B 48 39 FB 75 ? 48 8B 06"_sig,
+                                                                "RenderChunkCoordinator::_setAllDirty" };
 
     // PackChanger hooks and helpers
     inline static SigImpl LevelRenderer__refreshBlockGraphics {
@@ -519,8 +511,7 @@ public:
         [](memory::signature_store&, uintptr_t res) {
             return res;
         },
-        "48 83 EC 28 48 8B 01 48 8B 80 ? ? ? ? FF 15 ? ? ? ? 48 85 C0 0F 94 C0"_sig,
-        "ClientInstance::isPreGame"
+        "48 83 EC 28 48 8B 01 48 8B 80 ? ? ? ? FF 15 ? ? ? ? 48 85 C0 0F 94 C0"_sig, "ClientInstance::isPreGame"
     };
 
     inline static SigImpl LevelRendererPlayer__frameUpdate {
@@ -567,8 +558,7 @@ public:
         [](memory::signature_store&, uintptr_t res) {
             return res;
         },
-        "56 57 48 83 EC 58 48 8B 71 ? 48 8B BE ? ? ? ? 48 8B 4F"_sig,
-        "SettingsScreenController::_handleMenuExitButton"
+        "56 57 48 83 EC 58 48 8B 71 ? 48 8B BE ? ? ? ? 48 8B 4F"_sig, "SettingsScreenController::_handleMenuExitButton"
     };
 
     inline static SigImpl LevelRendererCamera__preDimensionChanged {

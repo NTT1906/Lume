@@ -115,7 +115,8 @@ PackChangerHooks::PackChangerHooks()
     missing("LevelRendererPlayer::frameUpdate", Signatures::LevelRendererPlayer__frameUpdate.result != 0);
     missing("MinecraftGame::_reloadResourcesScheduler",
             Signatures::MinecraftGame__reloadResourcesScheduler.result != 0);
-    missing("canComposeFullStack", Signatures::MinecraftGame__ResourcePackManagerListener__canComposeFullStack.result != 0);
+    missing("canComposeFullStack",
+            Signatures::MinecraftGame__ResourcePackManagerListener__canComposeFullStack.result != 0);
     missing("GeneralSettingsScreenController::_setGlobalStack",
             Signatures::GeneralSettingsScreenController__setGlobalStack.result != 0);
     missing("GeneralSettingsScreenController::_setGlobalStack::operator()",
@@ -123,8 +124,8 @@ PackChangerHooks::PackChangerHooks()
     missing("SettingsScreenController::_handleMenuExitButton",
             Signatures::SettingsScreenController__handleMenuExitButton.result != 0);
     if (Signatures::BlockGraphics_getForBlock.result) {
-        gGetForBlockHook = addHook(Signatures::BlockGraphics_getForBlock.result, getForBlockDetour,
-                                   "BlockGraphics::getForBlock");
+        gGetForBlockHook =
+            addHook(Signatures::BlockGraphics_getForBlock.result, getForBlockDetour, "BlockGraphics::getForBlock");
     }
     if (Signatures::ResourcePackManager__composeFullStack.result) {
         gComposeFullStackHook = addHook(Signatures::ResourcePackManager__composeFullStack.result,
@@ -158,9 +159,8 @@ PackChangerHooks::PackChangerHooks()
                     canComposeFullStackDetour, "MinecraftGame::ResourcePackManagerListener::canComposeFullStack");
     }
     if (Signatures::GeneralSettingsScreenController__setGlobalStack.result) {
-        gSetGlobalStackHook =
-            addHook(Signatures::GeneralSettingsScreenController__setGlobalStack.result, setGlobalStackDetour,
-                    "GeneralSettingsScreenController::_setGlobalStack");
+        gSetGlobalStackHook = addHook(Signatures::GeneralSettingsScreenController__setGlobalStack.result,
+                                      setGlobalStackDetour, "GeneralSettingsScreenController::_setGlobalStack");
     }
     if (Signatures::GeneralSettingsScreenController__setGlobalStack_operator.result) {
         gSetGlobalStackOperatorHook =

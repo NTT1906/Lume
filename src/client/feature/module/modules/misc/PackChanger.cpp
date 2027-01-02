@@ -22,7 +22,7 @@ namespace {
     // can start is logged, so an in-world repro shows exactly which gate stopped.
     constexpr bool kTrace = true;
 
-    template <typename... Args>
+    template<typename... Args>
     inline void trace(std::string_view fmt, Args const&... args) {
         if (kTrace) {
             Logger::Info(fmt, args...);
@@ -32,19 +32,19 @@ namespace {
     // State mirroring Flarial's PackChanger globals (verified against MC 26.70).
     std::atomic<bool> gActive { false };
 
-    bool gInSettingsPackContext = false; // CC6B
-    bool gCtorTemp = false;              // CC6C
-    bool gScreenDerivedPreGame = false;  // CC6D
-    bool gExitTemp = false;              // CC6E
-    bool gCommitMarker = false;          // CC6F
-    bool gExpectFinalizeLoad = false;    // CC70
-    bool gComposeRefreshActive = false;  // CC71
+    bool gInSettingsPackContext = false;               // CC6B
+    bool gCtorTemp = false;                            // CC6C
+    bool gScreenDerivedPreGame = false;                // CC6D
+    bool gExitTemp = false;                            // CC6E
+    bool gCommitMarker = false;                        // CC6F
+    bool gExpectFinalizeLoad = false;                  // CC70
+    bool gComposeRefreshActive = false;                // CC71
     std::atomic<bool> gBlockGraphicsBarrier { false }; // CC72
-    bool gFinalizationActive = false;    // CC73
-    uint32_t gReplayTimeout = 0;         // CC74 (kept for state parity)
-    std::atomic<bool> gFinalizePending { false }; // CC78
-    std::atomic<bool> gCloudRefreshPending { false }; // CC79
-    bool gPackListChanged = false;       // CC7A
+    bool gFinalizationActive = false;                  // CC73
+    uint32_t gReplayTimeout = 0;                       // CC74 (kept for state parity)
+    std::atomic<bool> gFinalizePending { false };      // CC78
+    std::atomic<bool> gCloudRefreshPending { false };  // CC79
+    bool gPackListChanged = false;                     // CC7A
 
     // Set once the vanilla apply chain has been observed reaching
     // GeneralSettingsScreenController::_setGlobalStack, which means the pack selection was pushed
@@ -67,8 +67,7 @@ namespace {
     std::atomic<int> gOverlayStage { 0 };
     uint64_t steadyNowMs() noexcept {
         return static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now().time_since_epoch())
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
                 .count());
     }
     void armWorldRenderSuppression() noexcept {
@@ -91,14 +90,14 @@ namespace {
     // below touches game state and dispatches tasks that assume the main game thread.
     std::atomic<uint32_t> gGameThreadId { 0 };
 
-    void* gClientInstance = nullptr;     // CC80
-    void* gMinecraftGame = nullptr;      // CC88
+    void* gClientInstance = nullptr;      // CC80
+    void* gMinecraftGame = nullptr;       // CC88
     void* gLevelRendererPlayer = nullptr; // CC90
 
-    uint32_t gPollerStage = 0;           // 1813A3244
-    void* gPollerOwner = nullptr;        // 1813A3248
-    uint32_t gPollerTimeout = 0;         // 1813A3250
-    uint64_t gPollerTaskIndex = 0;       // 1813A3258
+    uint32_t gPollerStage = 0;     // 1813A3244
+    void* gPollerOwner = nullptr;  // 1813A3248
+    uint32_t gPollerTimeout = 0;   // 1813A3250
+    uint64_t gPollerTaskIndex = 0; // 1813A3258
 
     // Render chunk build barrier.
     alignas(4) volatile LONG gActiveBuilds = 0;
@@ -110,14 +109,14 @@ namespace {
     using WakeByAddressAllFn = VOID(WINAPI*)(PVOID);
 
     WaitOnAddressFn waitOnAddressFn() {
-        static WaitOnAddressFn fn = reinterpret_cast<WaitOnAddressFn>(
-            GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "WaitOnAddress"));
+        static WaitOnAddressFn fn =
+            reinterpret_cast<WaitOnAddressFn>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "WaitOnAddress"));
         return fn;
     }
 
     WakeByAddressAllFn wakeByAddressAllFn() {
-        static WakeByAddressAllFn fn = reinterpret_cast<WakeByAddressAllFn>(
-            GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "WakeByAddressAll"));
+        static WakeByAddressAllFn fn =
+            reinterpret_cast<WakeByAddressAllFn>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "WakeByAddressAll"));
         return fn;
     }
 
@@ -217,10 +216,8 @@ namespace {
     // depend on it.
     constexpr bool kEnableCloudCubemapRefresh = false;
 
-    constexpr const char* kGlobalPackTab =
-        "screen_world_controls_and_settings_fullscreen - global_texture_pack_tab";
-    constexpr const char* kLevelPackTab =
-        "screen_world_controls_and_settings_fullscreen - level_texture_pack_tab";
+    constexpr const char* kGlobalPackTab = "screen_world_controls_and_settings_fullscreen - global_texture_pack_tab";
+    constexpr const char* kLevelPackTab = "screen_world_controls_and_settings_fullscreen - level_texture_pack_tab";
     constexpr const char* kStartScreen = "start_screen";
     constexpr const char* kUnknownScreen = "unknown_screen";
     constexpr const char* kDebugScreen = "debug_screen";
@@ -454,8 +451,7 @@ void PackChanger::renderOverlay(Event& evG) {
                 const float ang = (spinDeg + frac * 360.f) * 0.017453292f;
                 const float alpha = std::pow(1.f - frac, 2.2f) * 0.85f;
                 const float radius = std::max(1.2f, unit * 0.0022f) * (0.55f + (1.f - frac) * 0.65f);
-                const D2D1_POINT_2F p =
-                    D2D1::Point2F(cx + std::cos(ang) * ringR, cy + std::sin(ang) * ringR);
+                const D2D1_POINT_2F p = D2D1::Point2F(cx + std::cos(ang) * ringR, cy + std::sin(ang) * ringR);
                 dot->SetColor(D2D1::ColorF(1.f, 1.f, 1.f, alpha));
                 ctx->FillEllipse(D2D1::Ellipse(p, radius, radius), dot.Get());
             }
@@ -530,9 +526,15 @@ void PackChanger::renderOverlay(Event& evG) {
 
     std::wstring sub;
     switch (stage) {
-    case 0: sub = L"Preparing resource pack..."; break;
-    case 1: sub = L"Rebuilding textures and meshes..."; break;
-    default: sub = L"Refreshing the world..."; break;
+    case 0:
+        sub = L"Preparing resource pack...";
+        break;
+    case 1:
+        sub = L"Rebuilding textures and meshes...";
+        break;
+    default:
+        sub = L"Refreshing the world...";
+        break;
     }
     if (stage >= 1) {
         wchar_t pct[16];
@@ -617,7 +619,7 @@ std::string PackChanger::topScreenName(void* client) {
     const uintptr_t getTopScene = Signatures::ClientInstance__getTopScene.result;
     if (!getTopScene) return "unknown_screen";
 
-    using GetTopSceneFn = void* (__fastcall*)(void*);
+    using GetTopSceneFn = void*(__fastcall*)(void*);
     void* scene = reinterpret_cast<GetTopSceneFn>(getTopScene)(client);
     if (!scene) return kUnknownScreen;
     if (*reinterpret_cast<uint32_t*>(reinterpret_cast<uintptr_t>(scene) + 8) == 0) {
@@ -683,8 +685,7 @@ void PackChanger::onFinalizeLoad(void* closure) noexcept {
             // us the real MinecraftGame*; on 1.26.71 that field yields a stack address.
             void* owner = *reinterpret_cast<void**>(reinterpret_cast<uintptr_t>(closure) + 8);
             if (owner) gMinecraftGame = owner;
-            trace("[PackChanger] finalizeLoad fallback owner from closure={:#x}",
-                  reinterpret_cast<uintptr_t>(owner));
+            trace("[PackChanger] finalizeLoad fallback owner from closure={:#x}", reinterpret_cast<uintptr_t>(owner));
         }
         trace("[PackChanger] finalizeLoad (first) owner={:#x} -> starting scheduler",
               reinterpret_cast<uintptr_t>(gMinecraftGame));
@@ -723,8 +724,7 @@ bool PackChanger::onIsPreGame(void* client, bool originalResult) {
     }
 
     if (!name.empty()) {
-        const bool isException =
-            name == kDebugScreen || name == kToastScreen || name == kCrosshairScreen;
+        const bool isException = name == kDebugScreen || name == kToastScreen || name == kCrosshairScreen;
         if (!isException) {
             gScreenDerivedPreGame = gInSettingsPackContext && (matchedPackTab || startScreenWhileSettings);
         }
@@ -743,10 +743,10 @@ bool PackChanger::onIsPreGame(void* client, bool originalResult) {
         signature += result ? "|ret=1" : "|ret=0";
         if (signature != gLastPreGameTrace) {
             gLastPreGameTrace = signature;
-            Logger::Info(
-                "[PackChanger] isPreGame name='{}' world={} matchedTab={} ctx={} derived={} exit={} ctor={} original={} -> {}",
-                name.empty() ? "<empty>" : name, world, matchedPackTab, gInSettingsPackContext, gScreenDerivedPreGame,
-                gExitTemp, gCtorTemp, originalResult, result);
+            Logger::Info("[PackChanger] isPreGame name='{}' world={} matchedTab={} ctx={} derived={} exit={} ctor={} "
+                         "original={} -> {}",
+                         name.empty() ? "<empty>" : name, world, matchedPackTab, gInSettingsPackContext,
+                         gScreenDerivedPreGame, gExitTemp, gCtorTemp, originalResult, result);
         }
     }
 
@@ -756,8 +756,7 @@ bool PackChanger::onIsPreGame(void* client, bool originalResult) {
 void PackChanger::onReloadResourcesScheduler(void* owner) noexcept {
     if (!owner || !isActive() || !gComposeRefreshActive) return;
 
-    const uint8_t flags = *reinterpret_cast<uint8_t*>(
-        reinterpret_cast<uintptr_t>(owner) + kOffSchedulerPackListFlag);
+    const uint8_t flags = *reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(owner) + kOffSchedulerPackListFlag);
     if (flags & 1) {
         gMinecraftGame = owner;
         gPackListChanged = true;
@@ -785,8 +784,8 @@ PackChanger::CanComposeGuard PackChanger::beginCanComposeFullStack(void* inner) 
 
     const bool activeRefresh = isActive() && gComposeRefreshActive;
 
-    uint8_t* flagPtr = reinterpret_cast<uint8_t*>(
-        reinterpret_cast<uintptr_t>(inner) - kOffCanComposeBaseCorrection + kOffCanComposeFlag);
+    uint8_t* flagPtr = reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(inner) - kOffCanComposeBaseCorrection +
+                                                  kOffCanComposeFlag);
     const uint8_t savedFlag = *flagPtr;
 
     const uintptr_t state = readPtr(reinterpret_cast<uintptr_t>(inner) + kOffCanComposeStatePtr);
@@ -882,9 +881,10 @@ void PackChanger::onHandleMenuExitBefore(void* controller) noexcept {
     // reload does not tolerate overlapping requests (and it is slow anyway).
     if (gComposeRefreshActive || gFinalizationActive || gPollerStage != 0 ||
         gFinalizePending.load(std::memory_order_acquire) || gSuppressWorldRender.load(std::memory_order_acquire)) {
-        trace("[PackChanger] menuExit ignored: refresh already in flight (compose={} fin={} poll={} pending={} suppress={})",
-              gComposeRefreshActive, gFinalizationActive, gPollerStage, gFinalizePending.load(std::memory_order_acquire),
-              gSuppressWorldRender.load(std::memory_order_acquire));
+        trace("[PackChanger] menuExit ignored: refresh already in flight (compose={} fin={} poll={} pending={} "
+              "suppress={})",
+              gComposeRefreshActive, gFinalizationActive, gPollerStage,
+              gFinalizePending.load(std::memory_order_acquire), gSuppressWorldRender.load(std::memory_order_acquire));
         return;
     }
 
@@ -902,7 +902,8 @@ void PackChanger::onHandleMenuExitBefore(void* controller) noexcept {
     //   outer = *(this + 8)                    // settings screen context
     //   if (*(outer + 0x108A) == 1)            // <- 0 in-world, 1 from the main menu
     //       GeneralSettingsScreenController::_handleMenuExitButton(*(outer + 0x14E0))
-    const uintptr_t outer = controller ? readPtr(reinterpret_cast<uintptr_t>(controller) + kOffSettingsScreenContext) : 0;
+    const uintptr_t outer =
+        controller ? readPtr(reinterpret_cast<uintptr_t>(controller) + kOffSettingsScreenContext) : 0;
     uintptr_t generalSettings = 0;
     if (outer) {
         generalSettings = readPtr(outer + kOffSettingsScreenGeneralSettings);
@@ -942,8 +943,8 @@ void PackChanger::onHandleMenuExitBefore(void* controller) noexcept {
         void* rpmFromSettings = memory::callVirtual<void*>(packStack, kGlobalStackVtableSlot);
         trace("[PackChanger] settings stack vtable[0x10] -> {:#x}", reinterpret_cast<uintptr_t>(rpmFromSettings));
         if (rpmFromSettings) {
-            auto* byte = reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(rpmFromSettings) +
-                                                    kPackObjectForceFlagOffset);
+            auto* byte =
+                reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(rpmFromSettings) + kPackObjectForceFlagOffset);
             trace("[PackChanger] settings stack target needCompose={} latch={}", *byte, *(byte + 1));
         }
     }
@@ -1021,8 +1022,8 @@ bool PackChanger::runPreflight(void* owner) {
         return true;
     }
 
-    Logger::Warn("[PackChanger] Resource refresh preflight failed game={} tasks={} blockGraphics={}",
-                 owner != nullptr, tasks, blockGraphics);
+    Logger::Warn("[PackChanger] Resource refresh preflight failed game={} tasks={} blockGraphics={}", owner != nullptr,
+                 tasks, blockGraphics);
     return false;
 }
 
@@ -1038,8 +1039,7 @@ bool PackChanger::startScheduler() {
             trace("[PackChanger] scheduler aborted: pack list changed but MinecraftGame owner unknown");
             return false;
         }
-        const uintptr_t state = readPtr(
-            reinterpret_cast<uintptr_t>(owner) + kOffMinecraftGamePreflightState);
+        const uintptr_t state = readPtr(reinterpret_cast<uintptr_t>(owner) + kOffMinecraftGamePreflightState);
         const uint8_t ready = state ? *reinterpret_cast<uint8_t*>(state + kOffPreflightStateReady) : 0xFF;
         const uint64_t pending = state ? readPtr(state + kOffPreflightStatePending) : ~0ULL;
         const uintptr_t resumeCtx = readPtr(reinterpret_cast<uintptr_t>(owner) + kOffMinecraftGameResumeContext);
@@ -1072,7 +1072,7 @@ bool PackChanger::blockGraphicsBarrier(void* owner) {
     if (!fnAddr) return false;
     if (tlsBuildDepth != 0) return false;
 
-    using BlockGraphicsTaskFn = void* (__fastcall*)(void* out, void* ctx);
+    using BlockGraphicsTaskFn = void*(__fastcall*)(void* out, void* ctx);
 
     std::lock_guard<std::mutex> lock(gBlockGraphicsBarrierMutex);
 
@@ -1247,8 +1247,7 @@ void PackChanger::onGameUpdate(void* game) noexcept {
     }
 
     if (++gPollerTimeout > 3600) {
-        Logger::Warn("[PackChanger] Resource refresh timed out at stage {} task {}",
-                     gPollerStage, gPollerTaskIndex);
+        Logger::Warn("[PackChanger] Resource refresh timed out at stage {} task {}", gPollerStage, gPollerTaskIndex);
         resetAll();
         return;
     }
@@ -1273,12 +1272,23 @@ void PackChanger::onGameUpdate(void* game) noexcept {
 
     uintptr_t fnAddr = 0;
     switch (taskIndex) {
-    case 0: fnAddr = Signatures::MinecraftGame__onResumeWaitReloadTextures.result; break;
-    case 1: fnAddr = Signatures::MinecraftGame__onResumeReloadTexturesAtlas.result; break;
-    case 2: fnAddr = Signatures::MinecraftGame__onResumeQueueReloadActors.result; break;
-    case 3: fnAddr = Signatures::MinecraftGame__onResumeWaitReloadActors.result; break;
-    case 4: fnAddr = Signatures::MinecraftGame__onResumeWaitReloadTexturesAtlas.result; break;
-    default: break;
+    case 0:
+        fnAddr = Signatures::MinecraftGame__onResumeWaitReloadTextures.result;
+        break;
+    case 1:
+        fnAddr = Signatures::MinecraftGame__onResumeReloadTexturesAtlas.result;
+        break;
+    case 2:
+        fnAddr = Signatures::MinecraftGame__onResumeQueueReloadActors.result;
+        break;
+    case 3:
+        fnAddr = Signatures::MinecraftGame__onResumeWaitReloadActors.result;
+        break;
+    case 4:
+        fnAddr = Signatures::MinecraftGame__onResumeWaitReloadTexturesAtlas.result;
+        break;
+    default:
+        break;
     }
 
     if (!fnAddr) {
@@ -1287,7 +1297,7 @@ void PackChanger::onGameUpdate(void* game) noexcept {
         return;
     }
 
-    using NativeTaskFn = uint8_t (__fastcall*)(void* owner);
+    using NativeTaskFn = uint8_t(__fastcall*)(void* owner);
     const bool done = reinterpret_cast<NativeTaskFn>(fnAddr)(game) != 0;
 
     // Task 2's descriptor flag is 0, so its completion is polled across updates.
@@ -1296,8 +1306,7 @@ void PackChanger::onGameUpdate(void* game) noexcept {
     if (alwaysAdvance || done) {
         trace("[PackChanger] poller task {}/5 done={} advance={}", taskIndex, done, alwaysAdvance || done);
         gPollerTaskIndex = taskIndex + 1;
-        gOverlayProgress.store(0.16f + 0.62f * (static_cast<float>(gPollerTaskIndex) / 5.f),
-                               std::memory_order_release);
+        gOverlayProgress.store(0.16f + 0.62f * (static_cast<float>(gPollerTaskIndex) / 5.f), std::memory_order_release);
         if (gPollerTaskIndex == kTaskCount) {
             if (blockGraphicsBarrier(game)) {
                 successReset();
@@ -1312,8 +1321,7 @@ void PackChanger::onGameUpdate(void* game) noexcept {
 bool PackChanger::refreshSkybox(void* player) noexcept {
     if (!player) return false;
 
-    const uintptr_t camera = readPtr(
-        reinterpret_cast<uintptr_t>(player) + kOffLevelRendererPlayerCamera);
+    const uintptr_t camera = readPtr(reinterpret_cast<uintptr_t>(player) + kOffLevelRendererPlayerCamera);
     if (!camera) return false;
 
     const uintptr_t preDim = Signatures::LevelRendererCamera__preDimensionChanged.result;
@@ -1326,7 +1334,7 @@ bool PackChanger::refreshSkybox(void* player) noexcept {
     const uintptr_t target = site + 5 + static_cast<intptr_t>(rel);
     if (!target) return false;
 
-    using PreDimensionRefreshFn = void (__fastcall*)(void* player, void* camera);
+    using PreDimensionRefreshFn = void(__fastcall*)(void* player, void* camera);
     reinterpret_cast<PreDimensionRefreshFn>(target)(player, reinterpret_cast<void*>(camera));
     return true;
 }
@@ -1337,17 +1345,16 @@ bool PackChanger::invalidateRenderChunks(void* levelRenderer) noexcept {
     const uintptr_t fnAddr = Signatures::RenderChunkCoordinator__setAllDirty.result;
     if (!fnAddr) return true;
 
-    using SetAllDirtyFn = void (__fastcall*)(uintptr_t coordinator, uint8_t a2, uint8_t a3);
+    using SetAllDirtyFn = void(__fastcall*)(uintptr_t coordinator, uint8_t a2, uint8_t a3);
     auto setAllDirty = reinterpret_cast<SetAllDirtyFn>(fnAddr);
 
-    auto* head = *reinterpret_cast<uintptr_t**>(
-        reinterpret_cast<uintptr_t>(levelRenderer) + kOffLevelRendererCoordinatorList);
+    auto* head =
+        *reinterpret_cast<uintptr_t**>(reinterpret_cast<uintptr_t>(levelRenderer) + kOffLevelRendererCoordinatorList);
     if (!head) return true;
 
     size_t count = 0;
-    for (auto* node = reinterpret_cast<uintptr_t*>(head[0]); node && node != head &&
-         count < kMaxInvalidatedCoordinators;
-         node = reinterpret_cast<uintptr_t*>(node[0])) {
+    for (auto* node = reinterpret_cast<uintptr_t*>(head[0]);
+         node && node != head && count < kMaxInvalidatedCoordinators; node = reinterpret_cast<uintptr_t*>(node[0])) {
         const uintptr_t coordinator = node[3];
         if (coordinator) {
             setAllDirty(coordinator, 0, 1);
@@ -1374,8 +1381,8 @@ bool PackChanger::finalizeRefresh() {
     void* client = gClientInstance;
     if (!client) return false;
 
-    void* levelRenderer = reinterpret_cast<void*>(
-        readPtr(reinterpret_cast<uintptr_t>(client) + kOffClientLevelRenderer));
+    void* levelRenderer =
+        reinterpret_cast<void*>(readPtr(reinterpret_cast<uintptr_t>(client) + kOffClientLevelRenderer));
     if (!levelRenderer) return false;
 
     const uint32_t gameThread = gGameThreadId.load(std::memory_order_acquire);
@@ -1396,8 +1403,8 @@ bool PackChanger::finalizeRefresh() {
     // graphics re-registration + setAllDirty/coordinator refresh. Skipping it left ItemRenderer and
     // per-block graphics caches pointing at stale atlas data.
     const uintptr_t fullRefreshFn = Signatures::MinecraftGame__onResourceReloadFinished.result;
-    void* minecraftGame = reinterpret_cast<void*>(
-        readPtr(reinterpret_cast<uintptr_t>(client) + kOffClientMinecraftGame));
+    void* minecraftGame =
+        reinterpret_cast<void*>(readPtr(reinterpret_cast<uintptr_t>(client) + kOffClientMinecraftGame));
     if (fullRefreshFn && minecraftGame) {
         // The real lambda captures only `this` (MinecraftGame*) at +8; the lambda body reads
         // nothing else from its closure.
@@ -1406,7 +1413,7 @@ bool PackChanger::finalizeRefresh() {
             void* game = nullptr;
         } closure { 0, minecraftGame };
 
-        using ResourceReloadFinishedFn = void (__fastcall*)(void*, void*);
+        using ResourceReloadFinishedFn = void(__fastcall*)(void*, void*);
         const uint64_t t0 = steadyNowMs();
         trace("[PackChanger] invoking full post-reload refresh (game={:#x})",
               reinterpret_cast<uintptr_t>(minecraftGame));
@@ -1418,7 +1425,7 @@ bool PackChanger::finalizeRefresh() {
         // Fallback: refresh the per-block texture mappings for the new atlas before re-dirtying chunks.
         if (const uintptr_t refreshFn = Signatures::LevelRenderer__refreshBlockGraphics.result; refreshFn) {
             const uint64_t t0 = steadyNowMs();
-            using RefreshBlockGraphicsFn = void (__fastcall*)(void*);
+            using RefreshBlockGraphicsFn = void(__fastcall*)(void*);
             reinterpret_cast<RefreshBlockGraphicsFn>(refreshFn)(levelRenderer);
             trace("[PackChanger] refreshed block graphics in {} ms", steadyNowMs() - t0);
         } else {
@@ -1445,12 +1452,10 @@ bool PackChanger::refreshCloudCubemap(void* player) noexcept {
     void* client = gClientInstance;
     if (!client) return false;
 
-    const uintptr_t minecraftGame = readPtr(
-        reinterpret_cast<uintptr_t>(client) + kOffClientMinecraftGame);
+    const uintptr_t minecraftGame = readPtr(reinterpret_cast<uintptr_t>(client) + kOffClientMinecraftGame);
     if (!minecraftGame) return false;
 
-    const uintptr_t resourceLoaderRaw = readPtr(
-        minecraftGame + kOffMinecraftGameResourceLoader);
+    const uintptr_t resourceLoaderRaw = readPtr(minecraftGame + kOffMinecraftGameResourceLoader);
     if (!resourceLoaderRaw) return false;
 
     const uintptr_t resLocCtor = Signatures::ResourceLocation_ctor.result;
@@ -1471,8 +1476,7 @@ bool PackChanger::refreshCloudCubemap(void* player) noexcept {
     const uintptr_t resource = resourceLoaderRaw + 0x18;
     auto* vtable = *reinterpret_cast<uintptr_t**>(resource);
     if (vtable) {
-        using LoadCloudFn = void (__fastcall*)(void*, SharedOut*, void*, bool,
-                                               uint64_t, uint64_t, uint64_t);
+        using LoadCloudFn = void(__fastcall*)(void*, SharedOut*, void*, bool, uint64_t, uint64_t, uint64_t);
         auto loadFn = reinterpret_cast<LoadCloudFn>(vtable[1]);
         if (loadFn) {
             loadFn(reinterpret_cast<void*>(resource), &out, resourceLocation, true, 0, 0, 0);
@@ -1499,7 +1503,7 @@ bool PackChanger::refreshCloudCubemap(void* player) noexcept {
         if (InterlockedDecrement(control + 3) == 0) {
             auto* oldVtable = *reinterpret_cast<uintptr_t**>(oldControl);
             if (oldVtable) {
-                auto destroyFn = reinterpret_cast<void (__fastcall*)(void*)>(oldVtable[1]);
+                auto destroyFn = reinterpret_cast<void(__fastcall*)(void*)>(oldVtable[1]);
                 if (destroyFn) destroyFn(oldControl);
             }
         }

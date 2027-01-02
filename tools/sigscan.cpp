@@ -48,13 +48,11 @@ static constexpr uint32_t IMAGE_SCN_MEM_EXECUTE = 0x20000000;
 static constexpr uint32_t IMAGE_FILE_HEADER_SIZE = 20;
 
 static bool parsePe(const std::vector<uint8_t>& data, PE& out) {
-    if (data.size() < 0x40 || data[0] != 'M' || data[1] != 'Z')
-        return false;
+    if (data.size() < 0x40 || data[0] != 'M' || data[1] != 'Z') return false;
 
     uint32_t e_lfanew;
     std::memcpy(&e_lfanew, &data[0x3C], 4);
-    if (e_lfanew + 4 + IMAGE_FILE_HEADER_SIZE > data.size())
-        return false;
+    if (e_lfanew + 4 + IMAGE_FILE_HEADER_SIZE > data.size()) return false;
     if (data[e_lfanew] != 'P' || data[e_lfanew + 1] != 'E' || data[e_lfanew + 2] != 0 || data[e_lfanew + 3] != 0)
         return false;
 
@@ -64,11 +62,9 @@ static bool parsePe(const std::vector<uint8_t>& data, PE& out) {
 
     uint16_t optMagic;
     const size_t noh = nh + IMAGE_FILE_HEADER_SIZE; // IMAGE_OPTIONAL_HEADER
-    if (noh + 2 > data.size())
-        return false;
+    if (noh + 2 > data.size()) return false;
     std::memcpy(&optMagic, &data[noh], 2);
-    if (optMagic != 0x20B)
-        return false;
+    if (optMagic != 0x20B) return false;
 
     const size_t optSizeOff = nh + 16;
     uint16_t optSize;
@@ -80,9 +76,8 @@ static bool parsePe(const std::vector<uint8_t>& data, PE& out) {
     out.sections.reserve(numSections);
     for (uint16_t i = 0; i < numSections; ++i) {
         const size_t off = sectionTable + i * 40;
-        if (off + 40 > data.size())
-            return false;
-        Section s{};
+        if (off + 40 > data.size()) return false;
+        Section s {};
         std::memcpy(s.name, &data[off], 8);
         std::memcpy(&s.virtualSize, &data[off + 8], 4);
         std::memcpy(&s.virtualAddress, &data[off + 12], 4);
@@ -104,10 +99,9 @@ static bool parsePattern(const std::string& text, std::vector<PatternElement>& o
     while (*p) {
         while (*p == ' ')
             ++p;
-        if (!*p)
-            break;
+        if (!*p) break;
 
-        PatternElement el{0, 0x00};
+        PatternElement el { 0, 0x00 };
         int nib = 0;
         while (nib < 2 && *p && *p != ' ') {
             const char c = *p;
@@ -129,8 +123,7 @@ static bool parsePattern(const std::string& text, std::vector<PatternElement>& o
             }
             ++nib;
         }
-        if (*p && *p != ' ')
-            return false;
+        if (*p && *p != ' ') return false;
         out.push_back(el);
     }
     return !out.empty();
@@ -149,13 +142,11 @@ static int64_t resolveRipRelative(uint32_t matchRva, const uint8_t* base, int di
     bool isRipRel = false;
     if (dispOff >= 3) {
         isRipRel = ((m[-3] == 0x48 && m[-2] == 0x8D && (m[-1] & 0xC7) == 0x05) ||
-                    (m[-2] == 0x8D && (m[-1] & 0xC7) == 0x05) ||
-                    (m[-2] == 0xFF && (m[-1] & 0xC7) == 0x05));
+                    (m[-2] == 0x8D && (m[-1] & 0xC7) == 0x05) || (m[-2] == 0xFF && (m[-1] & 0xC7) == 0x05));
     } else if (dispOff >= 1) {
         isRipRel = (m[-1] == 0xE8 || m[-1] == 0xE9);
     }
-    if (!isRipRel)
-        return 0;
+    if (!isRipRel) return 0;
 
     int32_t disp;
     std::memcpy(&disp, m, 4);
@@ -251,17 +242,13 @@ int main(int argc, char** argv) {
     size_t matchCount = 0;
     for (const Section& s : pe.sections) {
         const bool exec = (s.characteristics & IMAGE_SCN_MEM_EXECUTE) != 0;
-        if (!exec)
-            continue;
-        if (!section.empty() && std::string(s.name, strnlen(s.name, 8)) != section)
-            continue;
+        if (!exec) continue;
+        if (!section.empty() && std::string(s.name, strnlen(s.name, 8)) != section) continue;
 
-        if (s.rawOffset > data.size() || s.rawSize == 0)
-            continue;
+        if (s.rawOffset > data.size() || s.rawSize == 0) continue;
         const size_t begin = static_cast<size_t>(s.rawOffset);
         const size_t end = std::min(static_cast<size_t>(s.rawOffset) + s.rawSize, data.size());
-        if (begin + patLen > end)
-            continue;
+        if (begin + patLen > end) continue;
 
         const uint32_t secRva = s.virtualAddress;
         for (size_t i = begin; i + patLen <= end; ++i) {
@@ -272,16 +259,12 @@ int main(int argc, char** argv) {
                     break;
                 }
             }
-            if (!match)
-                continue;
+            if (!match) continue;
 
             const uint32_t rva = secRva + static_cast<uint32_t>(i - begin);
-            if (startRva && rva < startRva)
-                continue;
-            if (endRva && rva > endRva)
-                continue;
-            if (align16 && (rva & 0xF) != 0)
-                continue;
+            if (startRva && rva < startRva) continue;
+            if (endRva && rva > endRva) continue;
+            if (align16 && (rva & 0xF) != 0) continue;
 
             const uint64_t va = rvaToVa(pe, rva);
             std::printf("match #%zu  RVA 0x%08X  VA 0x%llX  file 0x%zX\n", ++matchCount, rva,
@@ -307,7 +290,8 @@ int main(int argc, char** argv) {
                             // find raw offset for the slot RVA
                             for (const Section& ss : pe.sections) {
                                 if (slotRva >= ss.virtualAddress && slotRva < ss.virtualAddress + ss.virtualSize) {
-                                    const size_t raw = static_cast<size_t>(ss.rawOffset) + (slotRva - ss.virtualAddress);
+                                    const size_t raw =
+                                        static_cast<size_t>(ss.rawOffset) + (slotRva - ss.virtualAddress);
                                     if (raw + 8 <= data.size()) {
                                         uint64_t ptr;
                                         std::memcpy(&ptr, &data[raw], 8);

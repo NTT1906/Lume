@@ -172,10 +172,13 @@ void PacketHooks::PacketHandlerDispatcherInstance_handle(void* instance, void* n
                 isChat.val =
                     (pkt->type == SDK::TextPacketType::CHAT || pkt->type == SDK::TextPacketType::RAW ||
                      pkt->type == SDK::TextPacketType::SYSTEM_MESSAGE || pkt->type == SDK::TextPacketType::WHISPER ||
-                     pkt->type == SDK::TextPacketType::OBJECT_WHISPER || pkt->type == SDK::TextPacketType::ANNOUNCEMENT ||
+                     pkt->type == SDK::TextPacketType::OBJECT_WHISPER ||
+                     pkt->type == SDK::TextPacketType::ANNOUNCEMENT ||
                      pkt->type == SDK::TextPacketType::TEXT_OBJECT_ANNOUNCEMENT);
 
-                PluginManager::Event sEv { PluginManager::EventType::ReceiveChat, { typ, val, val2, val3, isChat }, true };
+                PluginManager::Event sEv { PluginManager::EventType::ReceiveChat,
+                                           { typ, val, val2, val3, isChat },
+                                           true };
                 if (Latite::getPluginManager().dispatchEvent(sEv)) {
                     return;
                 }

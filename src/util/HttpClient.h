@@ -28,8 +28,7 @@ namespace http {
     // Returns transport errors separately from HTTP status codes.
     std::expected<Response, std::string> request(std::wstring const& method, std::wstring const& url,
                                                  std::vector<std::uint8_t> const& body = {},
-                                                 Headers const& headers = {},
-                                                 RequestOptions const& options = {});
+                                                 Headers const& headers = {}, RequestOptions const& options = {});
 
     std::string errorMessage(char const* operation, unsigned long error);
 }

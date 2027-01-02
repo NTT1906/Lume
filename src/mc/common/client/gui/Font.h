@@ -25,11 +25,11 @@ namespace SDK {
             using Fn = bool(__thiscall*)(Font*, ScreenContext*, std::string_view const*, float, float, Color const*,
                                          bool, bool, bool, MaterialPtr*, int, bool, int, Color const*, Color const*,
                                          float, int, void*, bool);
-            return reinterpret_cast<Fn>(vtable[0x4])(
-                this, screenContext, &text, x, y, &color, angle, shadow, isTextShadow, material, caretPosition,
-                showColorSymbol, reserved0, highlightColor ? highlightColor : &kZeroColor,
-                overrideColor ? overrideColor : &kZeroColor, reserved1, reserved2,
-                outScratch ? outScratch : scratch, reserved3);
+            return reinterpret_cast<Fn>(vtable[0x4])(this, screenContext, &text, x, y, &color, angle, shadow,
+                                                     isTextShadow, material, caretPosition, showColorSymbol, reserved0,
+                                                     highlightColor ? highlightColor : &kZeroColor,
+                                                     overrideColor ? overrideColor : &kZeroColor, reserved1, reserved2,
+                                                     outScratch ? outScratch : scratch, reserved3);
         }
 
         int getLineLength(std::string_view str, float fontSize, bool showColorSymbol = false) {

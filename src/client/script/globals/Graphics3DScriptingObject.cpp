@@ -56,8 +56,8 @@ void Graphics3DScriptingObject::onRenderLevel(Event& evG) {
     auto tess = screenContext->tess;
 
     for (auto& command : commands) {
-        auto* material = command.renderThrough ? SDK::MaterialPtr::getSelectionBoxMaterial()
-                                               : SDK::MaterialPtr::getUIColor();
+        auto* material =
+            command.renderThrough ? SDK::MaterialPtr::getSelectionBoxMaterial() : SDK::MaterialPtr::getUIColor();
 
         if (!command.vertexBuffer.empty()) {
             tess->begin(command.primitive, command.vertexBuffer.size());
@@ -101,8 +101,8 @@ void Graphics3DScriptingObject::onRenderLevel(Event& evG) {
                 Vec3 startExt = a - extension;
                 Vec3 endExt = b + extension;
 
-                emitRibbonQuad(tess, startExt + side, startExt - side, endExt - side, endExt + side,
-                               ribbon.startColor, ribbon.endColor);
+                emitRibbonQuad(tess, startExt + side, startExt - side, endExt - side, endExt + side, ribbon.startColor,
+                               ribbon.endColor);
             }
 
             SDK::MeshHelpers::renderMeshImmediately(screenContext, tess, material);

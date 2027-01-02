@@ -46,7 +46,6 @@ public:
 private:
     void addRibbon(Vec3 const& start, Vec3 const& end, Vec3 const& origin, d2d::Color const& color,
                    float halfThickness);
-    void emitDoubleSidedQuad(Vec3 const& p0, Vec3 const& p1, Vec3 const& p2, Vec3 const& p3,
-                             d2d::Color const& color);
+    void emitDoubleSidedQuad(Vec3 const& p0, Vec3 const& p1, Vec3 const& p2, Vec3 const& p3, d2d::Color const& color);
     void ensureSlimeCache(int chunkX, int chunkZ);
 };

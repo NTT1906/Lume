@@ -15,7 +15,7 @@
 
 namespace {
     // 3x5 bitmap font for digits '0'..'9' (5 rows, 3 bits per row, MSB = left).
-    constexpr std::array<std::array<uint8_t, 5>, 10> kDigitBitmaps = {{
+    constexpr std::array<std::array<uint8_t, 5>, 10> kDigitBitmaps = { {
         { 0b111, 0b101, 0b101, 0b101, 0b111 }, // 0
         { 0b010, 0b110, 0b010, 0b010, 0b111 }, // 1
         { 0b111, 0b001, 0b111, 0b100, 0b111 }, // 2
@@ -26,7 +26,7 @@ namespace {
         { 0b111, 0b001, 0b001, 0b001, 0b001 }, // 7
         { 0b111, 0b101, 0b111, 0b101, 0b111 }, // 8
         { 0b111, 0b101, 0b111, 0b001, 0b111 }, // 9
-    }};
+    } };
 
     d2d::Color signalColor(int signal) {
         if (signal <= 0) return d2d::Color(0.55f, 0.55f, 0.55f, 0.9f);
@@ -69,14 +69,15 @@ namespace {
 }
 
 RedstoneStrength::RedstoneStrength()
-    : Module("RedstoneStrength", L"Redstone Strength",
-             L"Displays signal strength (0-15) on nearby redstone dust.", GAME) {
+    : Module("RedstoneStrength", L"Redstone Strength", L"Displays signal strength (0-15) on nearby redstone dust.",
+             GAME) {
     displayMode.addEntry({ mode_billboard, L"Billboard", L"Float upright facing the camera." });
     displayMode.addEntry({ mode_flat, L"Flat", L"Render flat on top of the redstone dust." });
     addEnumSetting("displayMode", L"Display Mode", L"How signal numbers are oriented.", displayMode);
 
     renderType.addEntry({ render_solid, L"Solid", L"Depth-tested opaque rendering (selection_box)." });
-    renderType.addEntry({ render_alphablend, L"Alpha Blend", L"Depth-tested alpha-blended rendering (selection_overlay)." });
+    renderType.addEntry(
+        { render_alphablend, L"Alpha Blend", L"Depth-tested alpha-blended rendering (selection_overlay)." });
     renderType.addEntry({ render_transparent, L"Render Through", L"Render through blocks (ui_fill_color)." });
     addEnumSetting("renderType", L"Render Type", L"Material used to render signal numbers.", renderType);
 
@@ -209,8 +210,7 @@ void RedstoneStrength::onRender3d(Event& evG) {
             }
         }
 
-        d2d::Color col =
-            (wire.signal <= 0) ? zeroCol : (dynamicColor ? signalColor(wire.signal) : fixedCol);
+        d2d::Color col = (wire.signal <= 0) ? zeroCol : (dynamicColor ? signalColor(wire.signal) : fixedCol);
         tess->color(col);
 
         if (wire.signal >= 10) {

@@ -104,12 +104,10 @@ public:
     };
 
     static constexpr std::array<std::wstring_view, static_cast<size_t>(EventType::Count)> eventNames = {
-        L"world-tick",        L"join-game",       L"leave-game",  L"receive-chat",
-        L"title",             L"send-chat",       L"render2d",    L"renderDX",
-        L"attack",            L"key-press",       L"click",       L"render3d",
-        L"app-suspended",     L"load-script",     L"unload-script", L"text-input",
-        L"transfer",          L"change-dimension", L"pre-move",    L"post-move",
-        L"set-score",         L"modal-form-request",
+        L"world-tick",    L"join-game",   L"leave-game",    L"receive-chat",       L"title",    L"send-chat",
+        L"render2d",      L"renderDX",    L"attack",        L"key-press",          L"click",    L"render3d",
+        L"app-suspended", L"load-script", L"unload-script", L"text-input",         L"transfer", L"change-dimension",
+        L"pre-move",      L"post-move",   L"set-score",     L"modal-form-request",
     };
 
     struct Event {
@@ -173,8 +171,7 @@ private:
     JsPropertyIdRef getCachedPropertyId(JsContextRef ctx, std::wstring const& name);
     std::optional<std::vector<PluginInfo>> fetchMarketPluginsFromNetwork(std::atomic<bool> const& cancel);
     void marketFetchWorker();
-    std::expected<void, std::string> installScriptOnWorker(std::string const& name,
-                                                           std::atomic<bool> const& cancel);
+    std::expected<void, std::string> installScriptOnWorker(std::string const& name, std::atomic<bool> const& cancel);
     void installWorker();
     void drainInstallCompletions();
     bool ensureInstallWorkerStartedLocked();

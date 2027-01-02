@@ -70,7 +70,8 @@ void SDK::MeshHelpers::renderMeshImmediately(class ScreenContext* scn, class Tes
 
     texList.slots[0].texPtr = innerShared[0];
     texList.slots[0].texCtrl = innerShared[1];
-    // mce::Mesh::renderMesh takes ownership of MeshTextureList and decrements the strong refcount on exit (sub_144B5FB70).
+    // mce::Mesh::renderMesh takes ownership of MeshTextureList and decrements the strong refcount on exit
+    // (sub_144B5FB70).
     if (innerShared[1]) {
         _InterlockedIncrement(reinterpret_cast<volatile long*>(reinterpret_cast<uintptr_t>(innerShared[1]) + 8));
     }
@@ -79,8 +80,8 @@ void SDK::MeshHelpers::renderMeshImmediately(class ScreenContext* scn, class Tes
 
     char pad[0x58] {};
     uint8_t optOut[0x38] {}; // v23[48] == 0
-    using RenderFn = void (*)(void*, uintptr_t, MaterialPtr*, MeshTextureList*, uint64_t, uint64_t, void*, uint64_t,
-                              void*);
+    using RenderFn =
+        void (*)(void*, uintptr_t, MaterialPtr*, MeshTextureList*, uint64_t, uint64_t, void*, uint64_t, void*);
     reinterpret_cast<RenderFn>(fnRender)(meshBuf, reinterpret_cast<uintptr_t>(scn) + 16, material, &texList, 0, 0, pad,
                                          0, optOut);
 

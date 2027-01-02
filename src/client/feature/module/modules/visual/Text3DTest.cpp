@@ -76,6 +76,6 @@ void Text3DTest::onRender3d(Event& evG) {
     opts.textColor = toMcColor(std::get<ColorValue>(textColor).getMainColor());
     opts.bgColor = toMcColor(std::get<ColorValue>(bgColor).getMainColor());
 
-    Text3D::draw(screenCtx, font, drawPos, origin,
-                 std::vector<std::string_view> { "Leaderboard", "#1 Player - 100" }, opts);
+    Text3D::draw(screenCtx, font, drawPos, origin, std::vector<std::string_view> { "Leaderboard", "#1 Player - 100" },
+                 opts);
 }

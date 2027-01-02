@@ -72,16 +72,15 @@ bool ScriptCommand::execute(std::string const label, std::vector<std::string> ar
             message(L"Plugin is already installing.", true);
             return true;
         }
-        if (!pluginManager.startInstallScript(
-                pluginName, [this, pluginName](std::expected<void, std::string> result) {
-                    if (!result.has_value()) {
-                        message(result.error(), true);
-                        return;
-                    }
-                    message(util::WFormat(util::FormatWString(
-                        LocalizeString::get("client.commands.plugin.install.name"),
-                        { util::StrToWStr(Latite::getCommandManager().prefix), util::StrToWStr(pluginName) })));
-                })) {
+        if (!pluginManager.startInstallScript(pluginName, [this, pluginName](std::expected<void, std::string> result) {
+                if (!result.has_value()) {
+                    message(result.error(), true);
+                    return;
+                }
+                message(util::WFormat(util::FormatWString(
+                    LocalizeString::get("client.commands.plugin.install.name"),
+                    { util::StrToWStr(Latite::getCommandManager().prefix), util::StrToWStr(pluginName) })));
+            })) {
             message(L"Could not start plugin installation.", true);
             return true;
         }

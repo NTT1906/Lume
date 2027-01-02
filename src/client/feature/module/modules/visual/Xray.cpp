@@ -59,13 +59,13 @@ namespace {
 }
 
 Xray::Xray()
-    : Module("Xray", LocalizeString::get("client.module.xray.name"),
-             LocalizeString::get("client.module.xray.desc"), GAME) {
+    : Module("Xray", LocalizeString::get("client.module.xray.name"), LocalizeString::get("client.module.xray.desc"),
+             GAME) {
     mode.addEntry({ mode_chunk, L"Chunk", L"Hide non-target blocks directly during chunk meshing." });
     mode.addEntry({ mode_box, L"Box ESP", L"Scan nearby blocks and draw wireframe boxes." });
     addEnumSetting("mode", L"Mode", L"Xray rendering method.", mode);
-    addSliderSetting("radius", L"Radius", L"Distance around the player to scan in Box ESP mode.", radius,
-                     IntValue(8), IntValue(64), IntValue(8));
+    addSliderSetting("radius", L"Radius", L"Distance around the player to scan in Box ESP mode.", radius, IntValue(8),
+                     IntValue(64), IntValue(8));
     addSetting("ores", L"Ores", L"Show ore blocks and ancient debris.", ores);
     addSetting("chests", L"Chests", L"Show chests/containers through the world.", chests);
     listen<RenderLevelEvent>(static_cast<EventListenerFunc>(&Xray::onRenderLevel));
@@ -205,8 +205,7 @@ int Xray::classifyBlock(SDK::Block* block) {
     if (name.empty()) return 0;
 
     if (scanChests && name.find("chest") != std::string::npos) return 2;
-    if (scanOres &&
-        (name.size() > 4 && name.compare(name.size() - 4, 4, "_ore") == 0 || name == "ancient_debris")) {
+    if (scanOres && (name.size() > 4 && name.compare(name.size() - 4, 4, "_ore") == 0 || name == "ancient_debris")) {
         return 1;
     }
     return 0;
@@ -278,7 +277,7 @@ void Xray::renderFound(RenderLevelEvent& event) {
         float y1 = y + 1.f;
         float z1 = z + 1.f;
 
-        addFace(tess, origin, { x, y, z }, { x1, y, z }, { x1, y, z1 }, { x, y, z1 });   // bottom
+        addFace(tess, origin, { x, y, z }, { x1, y, z }, { x1, y, z1 }, { x, y, z1 });     // bottom
         addFace(tess, origin, { x, y1, z }, { x1, y1, z }, { x1, y1, z1 }, { x, y1, z1 }); // top
         addFace(tess, origin, { x, y, z }, { x1, y, z }, { x1, y1, z }, { x, y1, z });     // front
         addFace(tess, origin, { x, y, z1 }, { x1, y, z1 }, { x1, y1, z1 }, { x, y1, z1 }); // back

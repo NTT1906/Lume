@@ -16,11 +16,11 @@ namespace SDK {
 
     class BlockSource {
     public:
-        virtual ~BlockSource() = 0;                                                                     // 0x0
+        virtual ~BlockSource() = 0; // 0x0
         // MSVC emits overload groups in reverse declaration order, so the three getBlock overloads are
         // declared in reverse of the game's vtable layout (comments show the emitted slot):
-        virtual SDK::Block* getBlock(BlockPos const&, unsigned int) const = 0;                          // 0x3
-        virtual SDK::Block* getBlock(BlockPos const&) const = 0;                                        // 0x2
+        virtual SDK::Block* getBlock(BlockPos const&, unsigned int) const = 0; // 0x3
+        virtual SDK::Block* getBlock(BlockPos const&) const = 0;               // 0x2
         [[deprecated("Broken on 1.26.70 (returns air); use getBlock(BlockPos const&)")]]
         virtual SDK::Block* getBlock(int, int, int) const = 0;                                          // 0x1
         virtual void* getBlockEntity(BlockPos const&) const = 0;                                        // 0x4

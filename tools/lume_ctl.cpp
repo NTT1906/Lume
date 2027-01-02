@@ -11,7 +11,9 @@
 
 namespace {
     std::wstring toLower(std::wstring s) {
-        std::transform(s.begin(), s.end(), s.begin(), [](wchar_t c) { return static_cast<wchar_t>(towlower(c)); });
+        std::transform(s.begin(), s.end(), s.begin(), [](wchar_t c) {
+            return static_cast<wchar_t>(towlower(c));
+        });
         return s;
     }
 
@@ -106,8 +108,8 @@ namespace {
             return 5;
         }
 
-        auto loadLib = reinterpret_cast<LPTHREAD_START_ROUTINE>(
-            GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW"));
+        auto loadLib =
+            reinterpret_cast<LPTHREAD_START_ROUTINE>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW"));
         HANDLE hThread = CreateRemoteThread(hProc, nullptr, 0, loadLib, remoteMem, 0, nullptr);
         if (!hThread) {
             fwprintf(stderr, L"CreateRemoteThread failed: %lu\n", GetLastError());
@@ -181,28 +183,28 @@ namespace {
             return 0;
         }
 
-        HANDLE hProc = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION |
-                                       PROCESS_VM_READ,
-                                   FALSE, pid);
+        HANDLE hProc = OpenProcess(
+            PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_READ, FALSE, pid);
         if (!hProc) {
             fwprintf(stderr, L"OpenProcess(%lu) failed: %lu\n", pid, GetLastError());
             return 3;
         }
 
-        auto freeLib = reinterpret_cast<LPTHREAD_START_ROUTINE>(
-            GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FreeLibrary"));
+        auto freeLib =
+            reinterpret_cast<LPTHREAD_START_ROUTINE>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FreeLibrary"));
 
         int unloaded = 0;
         for (auto const& mod : matches) {
             auto isStillLoaded = [&]() {
                 auto remaining = findMatchingModules(pid, filterLower);
-                return std::any_of(remaining.begin(), remaining.end(),
-                                   [&](LoadedMod const& m) { return m.handle == mod.handle; });
+                return std::any_of(remaining.begin(), remaining.end(), [&](LoadedMod const& m) {
+                    return m.handle == mod.handle;
+                });
             };
 
             if (uintptr_t rva = findExportRva(mod.path, "LumeQueueEject")) {
-                auto remoteEject = reinterpret_cast<LPTHREAD_START_ROUTINE>(
-                    reinterpret_cast<uintptr_t>(mod.handle) + rva);
+                auto remoteEject =
+                    reinterpret_cast<LPTHREAD_START_ROUTINE>(reinterpret_cast<uintptr_t>(mod.handle) + rva);
                 HANDLE hThread = CreateRemoteThread(hProc, nullptr, 0, remoteEject, nullptr, 0, nullptr);
                 if (hThread) {
                     WaitForSingleObject(hThread, 5000);

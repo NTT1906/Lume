@@ -49,8 +49,7 @@ namespace SDK {
         // block type does not define the state or it lives in an altered
         // state collection (redstone_wire's states are in mStates).
         bool getState(uint64_t stateId, uint16_t data, int& value) const {
-            auto const* map =
-                reinterpret_cast<BlockStateMap const*>(reinterpret_cast<uint8_t const*>(this) + 0x1D8);
+            auto const* map = reinterpret_cast<BlockStateMap const*>(reinterpret_cast<uint8_t const*>(this) + 0x1D8);
             BlockStateMapNode* const head = map->head;
             if (!head) return false;
 

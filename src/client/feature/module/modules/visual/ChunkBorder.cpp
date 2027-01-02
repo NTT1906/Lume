@@ -56,7 +56,7 @@ ChunkBorder::ChunkBorder()
 }
 
 void ChunkBorder::emitDoubleSidedQuad(Vec3 const& p0, Vec3 const& p1, Vec3 const& p2, Vec3 const& p3,
-                                        d2d::Color const& color) {
+                                      d2d::Color const& color) {
     // Submit both sides so the ribbon remains visible regardless of back-face culling.
     vertices.push_back({ p0, color });
     vertices.push_back({ p1, color });
@@ -69,7 +69,7 @@ void ChunkBorder::emitDoubleSidedQuad(Vec3 const& p0, Vec3 const& p1, Vec3 const
 }
 
 void ChunkBorder::addRibbon(Vec3 const& start, Vec3 const& end, Vec3 const& origin, d2d::Color const& color,
-                              float halfThickness) {
+                            float halfThickness) {
     // Work in render-relative space so the camera sits at the origin.
     Vec3 a = start - origin;
     Vec3 b = end - origin;
@@ -242,8 +242,8 @@ void ChunkBorder::onRender3d(Event& eventG) {
         tess->vertex(vertex.pos.x, vertex.pos.y, vertex.pos.z);
     }
 
-    SDK::MeshHelpers::renderMeshImmediately(
-        screenContext, tess,
-        std::get<BoolValue>(transparent) ? SDK::MaterialPtr::getSelectionOverlayMaterial()
-                                         : SDK::MaterialPtr::getSelectionBoxMaterial());
+    SDK::MeshHelpers::renderMeshImmediately(screenContext, tess,
+                                            std::get<BoolValue>(transparent)
+                                                ? SDK::MaterialPtr::getSelectionOverlayMaterial()
+                                                : SDK::MaterialPtr::getSelectionBoxMaterial());
 }

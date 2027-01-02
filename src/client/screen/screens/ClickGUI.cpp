@@ -127,8 +127,8 @@ void ClickGUI::onRender(Event&) {
         mods.clear();
     }
 
-    if (mods.empty() || (Latite::getModuleManager().size() != lastCount) ||
-        marketGeneration != lastMarketGeneration || installGeneration != lastInstallGeneration) {
+    if (mods.empty() || (Latite::getModuleManager().size() != lastCount) || marketGeneration != lastMarketGeneration ||
+        installGeneration != lastInstallGeneration) {
         lastCount = Latite::getModuleManager().size();
         lastMarketGeneration = marketGeneration;
         lastInstallGeneration = installGeneration;
@@ -831,9 +831,9 @@ void ClickGUI::onRender(Event&) {
                         byline += L"  \u2022  v" + mod.pluginVersion;
                     }
 
-                    dc.drawSingleLineFitted(
-                        authorRect, byline, d2d::Color(1.f, 1.f, 1.f, 0.57f), FontSelection::PrimarySemilight,
-                        authorRect.getHeight() * 0.7f, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+                    dc.drawSingleLineFitted(authorRect, byline, d2d::Color(1.f, 1.f, 1.f, 0.57f),
+                                            FontSelection::PrimarySemilight, authorRect.getHeight() * 0.7f,
+                                            DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
                 }
 
                 float toggleNameMargin = modWidth * 0.018f;
