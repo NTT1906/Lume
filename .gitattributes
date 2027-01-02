@@ -1,15 +1,15 @@
 ###############################################################################
 # Set default behavior to automatically normalize line endings.
 ###############################################################################
-* text=auto
+* text=auto eol=lf
 
-# clang-format is configured with LineEnding: CRLF for C/C++ sources.
-*.c text eol=crlf
-*.cc text eol=crlf
-*.cxx text eol=crlf
-*.cpp text eol=crlf
-*.h text eol=crlf
-*.hpp text eol=crlf
+# clang-format is configured with LineEnding: LF for C/C++ sources.
+*.c text eol=lf
+*.cc text eol=lf
+*.cxx text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.hpp text eol=lf
 
 # Git hook wrappers are shell scripts and must keep LF line endings.
 tools/hooks/* text eol=lf
