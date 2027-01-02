@@ -26,11 +26,8 @@
 #include "modules/visual/RedstoneStrength.h"
 #include "modules/visual/Text3DTest.h"
 #include "modules/visual/TestCustomFont.h"
-#include "modules/visual/ChunkBorderV2.h"
-#include "modules/visual/ChunkBorderV3.h"
-#include "modules/visual/ChunkBorderV4.h"
-#include "modules/visual/ChunkBorderV5.h"
-#include "modules/visual/ChunkBorders.h"
+#include "modules/visual/ChunkBorder.h"
+#include "modules/visual/ChunkWall.h"
 #include "modules/visual/Hitboxes.h"
 #include "modules/visual/BlockOutline.h"
 
@@ -78,11 +75,8 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<RedstoneStrength>());
     this->items.push_back(std::make_shared<Text3DTest>());
     this->items.push_back(std::make_shared<TestCustomFont>());
-    this->items.push_back(std::make_shared<ChunkBorderV2>());
-    this->items.push_back(std::make_shared<ChunkBorderV3>());
-    this->items.push_back(std::make_shared<ChunkBorderV4>());
-    this->items.push_back(std::make_shared<ChunkBorderV5>());
-    this->items.push_back(std::make_shared<ChunkBorders>());
+    this->items.push_back(std::make_shared<ChunkBorder>());
+    this->items.push_back(std::make_shared<ChunkWall>());
     this->items.push_back(std::make_shared<ArmorHUD>());
     this->items.push_back(std::make_shared<Hitboxes>());
     this->items.push_back(std::make_shared<BlockOutline>());

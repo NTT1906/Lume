@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "ChunkBorderV5.h"
+#include "ChunkBorder.h"
 #include <client/event/events/PreRenderLevelEvent.h>
 #include <mc/common/client/renderer/MaterialPtr.h>
 #include <mc/common/client/renderer/MeshUtils.h>
@@ -25,8 +25,8 @@ namespace {
     }
 }
 
-ChunkBorderV5::ChunkBorderV5()
-    : Module("ChunkBorderV5", L"Chunk Border V5", L"Flarial-style batched thick-ribbon chunk borders.", GAME) {
+ChunkBorder::ChunkBorder()
+    : Module("ChunkBorder", L"Chunk Border", L"Flarial-style batched thick-ribbon chunk borders.", GAME) {
     addSetting("transparent", L"Transparent", L"Render through blocks.", transparent);
     addSetting("showOuterGrid", L"Show Outer Grid", L"Render borders around nearby chunks.", showOuterGrid);
     addSetting("showCurrentBorder", L"Show Current Border", L"Render the current chunk border.", showCurrentBorder);
@@ -52,10 +52,10 @@ ChunkBorderV5::ChunkBorderV5()
     addSetting("slimeColor", L"Slime Color", L"Color of highlighted slime chunks.", slimeColor);
 
     vertices.reserve(4096);
-    listen<PreRenderLevelEvent>(static_cast<EventListenerFunc>(&ChunkBorderV5::onRender3d));
+    listen<PreRenderLevelEvent>(static_cast<EventListenerFunc>(&ChunkBorder::onRender3d));
 }
 
-void ChunkBorderV5::emitDoubleSidedQuad(Vec3 const& p0, Vec3 const& p1, Vec3 const& p2, Vec3 const& p3,
+void ChunkBorder::emitDoubleSidedQuad(Vec3 const& p0, Vec3 const& p1, Vec3 const& p2, Vec3 const& p3,
                                         d2d::Color const& color) {
     // Submit both sides so the ribbon remains visible regardless of back-face culling.
     vertices.push_back({ p0, color });
@@ -68,7 +68,7 @@ void ChunkBorderV5::emitDoubleSidedQuad(Vec3 const& p0, Vec3 const& p1, Vec3 con
     vertices.push_back({ p0, color });
 }
 
-void ChunkBorderV5::addRibbon(Vec3 const& start, Vec3 const& end, Vec3 const& origin, d2d::Color const& color,
+void ChunkBorder::addRibbon(Vec3 const& start, Vec3 const& end, Vec3 const& origin, d2d::Color const& color,
                               float halfThickness) {
     // Work in render-relative space so the camera sits at the origin.
     Vec3 a = start - origin;
@@ -107,7 +107,7 @@ void ChunkBorderV5::addRibbon(Vec3 const& start, Vec3 const& end, Vec3 const& or
     emitDoubleSidedQuad(p0, p1, p2, p3, color);
 }
 
-void ChunkBorderV5::ensureSlimeCache(int chunkX, int chunkZ) {
+void ChunkBorder::ensureSlimeCache(int chunkX, int chunkZ) {
     if (slimeCacheValid && slimeCenterX == chunkX && slimeCenterZ == chunkZ) return;
 
     for (int dx = -slimeRadius; dx <= slimeRadius; ++dx) {
@@ -126,7 +126,7 @@ void ChunkBorderV5::ensureSlimeCache(int chunkX, int chunkZ) {
     slimeCacheValid = true;
 }
 
-void ChunkBorderV5::onRender3d(Event& eventG) {
+void ChunkBorder::onRender3d(Event& eventG) {
     auto& event = reinterpret_cast<PreRenderLevelEvent&>(eventG);
     auto* client = SDK::ClientInstance::get();
     auto* player = client->getLocalPlayer();

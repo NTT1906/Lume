@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "ChunkBorderV3.h"
+#include "ChunkWall.h"
 #include <client/event/events/PreRenderLevelEvent.h>
 #include <mc/common/client/renderer/MeshUtils.h>
 #include <mc/common/client/renderer/MaterialPtr.h>
@@ -31,18 +31,18 @@ namespace {
     }
 }
 
-ChunkBorderV3::ChunkBorderV3()
-    : Module("ChunkBorderV3", L"Chunk Border V3", L"Render the current chunk as a solid colored wall.", GAME) {
+ChunkWall::ChunkWall()
+    : Module("ChunkWall", L"Chunk Wall", L"Render the current chunk as a solid colored wall.", GAME) {
     addSetting("transparent", L"Transparent", L"Render through blocks.", transparent);
     addSetting("wallColor", L"Wall Color", L"Color and opacity of the chunk wall.", wallColor);
     addSetting("fullHeight", L"Full Height", L"Render the wall from the bottom to the top of the world.", fullHeight);
     addSliderSetting("heightRange", L"Height Range", L"Vertical distance above and below the player.", heightRange,
                      FloatValue(8.f), FloatValue(192.f), FloatValue(8.f));
 
-    listen<PreRenderLevelEvent>(static_cast<EventListenerFunc>(&ChunkBorderV3::onRender3d));
+    listen<PreRenderLevelEvent>(static_cast<EventListenerFunc>(&ChunkWall::onRender3d));
 }
 
-void ChunkBorderV3::onRender3d(Event& eventG) {
+void ChunkWall::onRender3d(Event& eventG) {
     auto& event = reinterpret_cast<PreRenderLevelEvent&>(eventG);
     auto* client = SDK::ClientInstance::get();
     auto* player = client->getLocalPlayer();

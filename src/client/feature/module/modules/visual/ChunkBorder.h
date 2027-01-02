@@ -8,7 +8,7 @@
 // - builds camera-facing thick ribbons instead of using the LineList primitive
 // - accumulates every border line into one reusable vertex buffer
 // - submits one quad batch per frame through MeshHelpers::renderMeshImmediately
-class ChunkBorderV5 final : public Module {
+class ChunkBorder final : public Module {
     ValueType transparent = BoolValue(true);
     ValueType showOuterGrid = BoolValue(true);
     ValueType showCurrentBorder = BoolValue(true);
@@ -39,7 +39,7 @@ class ChunkBorderV5 final : public Module {
     std::array<uint8_t, 81> slimeCache {};
 
 public:
-    ChunkBorderV5();
+    ChunkBorder();
 
     void onRender3d(Event& event);
 
