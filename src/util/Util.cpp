@@ -250,8 +250,8 @@ std::wstring util::NormalizeWideNfc(std::wstring const& ws) {
     const int needed = NormalizeString(NormalizationC, ws.data(), static_cast<int>(ws.size()), nullptr, 0);
     if (needed <= 0) return ws;
     std::wstring out(static_cast<size_t>(needed) + 1, L'\0');
-    const int written =
-        NormalizeString(NormalizationC, ws.data(), static_cast<int>(ws.size()), out.data(), static_cast<int>(out.size()));
+    const int written = NormalizeString(NormalizationC, ws.data(), static_cast<int>(ws.size()), out.data(),
+                                        static_cast<int>(out.size()));
     if (written <= 0) return ws;
     out.resize(static_cast<size_t>(written));
     return out;

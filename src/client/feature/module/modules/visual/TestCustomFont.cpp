@@ -155,7 +155,8 @@ namespace {
         }
     }
 
-    void noOpImageDeleter(void*) {}
+    void noOpImageDeleter(void*) {
+    }
 
     struct CgImageBuffer {
         void (*deleter)(void*) = nullptr;
@@ -219,8 +220,9 @@ TestCustomFont::TestCustomFont()
     addEnumSetting("fontPreset", L"Font", L"System or uploaded custom font to render.", fontPreset);
 
     addActionSetting("uploadFont", LocalizedString("uploadFont.name", L"Upload Font (.ttf/.otf)"),
-                     LocalizedString("uploadFont.desc", L"Pick a .ttf or .otf font file from disk."),
-                     [this]() { openFontPicker(); });
+                     LocalizedString("uploadFont.desc", L"Pick a .ttf or .otf font file from disk."), [this]() {
+                         openFontPicker();
+                     });
     addSetting("customText", L"Text", L"Custom text to display (use \\n for new lines).", customText);
 
     alignPreset.addEntry({ align_left, L"Left", L"Align text to the left." });
@@ -305,8 +307,8 @@ void TestCustomFont::openFontPicker() {
                 std::get<EnumValue>(*fontPreset.getValue()).val = font_custom;
                 Logger::Info("TestCustomFont: loaded custom font '{}'", util::WStrToStr(family));
             } else {
-                Logger::Warn("TestCustomFont: failed to load font '{}' (added={}, family='{}')",
-                             util::WStrToStr(path), added, util::WStrToStr(family));
+                Logger::Warn("TestCustomFont: failed to load font '{}' (added={}, family='{}')", util::WStrToStr(path),
+                             added, util::WStrToStr(family));
             }
         }
         fontPickerOpen.store(false);
@@ -326,9 +328,9 @@ void TestCustomFont::rebuildGlyphCache(std::wstring const& text, std::wstring co
     HDC hdc = CreateCompatibleDC(nullptr);
     if (!hdc) return;
 
-    HFONT hFont = CreateFontW(-resPx, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                              CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
-                              fontName.c_str());
+    HFONT hFont =
+        CreateFontW(-resPx, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                    CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, fontName.c_str());
     if (!hFont) {
         DeleteDC(hdc);
         return;
@@ -362,10 +364,12 @@ void TestCustomFont::rebuildGlyphCache(std::wstring const& text, std::wstring co
         for (int y = 0; y < h; ++y) {
             int x = 0;
             while (x < w) {
-                while (x < w && (pixels[y * w + x] & 0xFF) < 128) ++x;
+                while (x < w && (pixels[y * w + x] & 0xFF) < 128)
+                    ++x;
                 if (x >= w) break;
                 int x0 = x;
-                while (x < w && (pixels[y * w + x] & 0xFF) >= 128) ++x;
+                while (x < w && (pixels[y * w + x] & 0xFF) >= 128)
+                    ++x;
                 cachedSpans.push_back({ y, x0, x });
             }
         }
@@ -475,9 +479,10 @@ void TestCustomFont::rebuildTexturedCache(std::wstring const& text, std::wstring
     img.mipLevels = 1;
 
     using UploadFn = void* (*)(void*, void*, CgImageBuffer*);
-    cachedBedrockTex = reinterpret_cast<UploadFn>(Signatures::TextureGroup_uploadTexture.result)(textureGroup, resLoc,
-                                                                                                 &img);
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    cachedBedrockTex =
+        reinterpret_cast<UploadFn>(Signatures::TextureGroup_uploadTexture.result)(textureGroup, resLoc, &img);
+    const auto ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
     Logger::Info("TestCustomFont: uploaded '{}' ({}x{}) -> {} ({} ms)", resName, cachedTexW, cachedTexH,
                  cachedBedrockTex ? "OK" : "NULL", ms);
 }
@@ -546,8 +551,7 @@ void TestCustomFont::onRender3d(Event& evG) {
         if (!texGroup) return;
 
         if (cachedTexText != text || cachedTexFontName != fontName || cachedTexResPx != resPx ||
-            cachedTexAlign != align || !cachedBedrockTex ||
-            cachedTexGeneration != PackChanger::resourceGeneration()) {
+            cachedTexAlign != align || !cachedBedrockTex || cachedTexGeneration != PackChanger::resourceGeneration()) {
             rebuildTexturedCache(text, fontName, resPx, align, texGroup);
             cachedTexGeneration = PackChanger::resourceGeneration();
         }

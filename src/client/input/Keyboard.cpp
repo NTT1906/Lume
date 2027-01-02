@@ -98,7 +98,6 @@ int Keyboard::getMappedKey(std::string const& name) {
     return SDK::ClientInstance::get()->inputHandler->mappingFactory->defaultKeyboardLayout->findValue(name);
 }
 
-
 void Keyboard::onChar(wchar_t ch, bool isChar) {
     bool cancel = false;
     if (isChar && Latite::getPluginManager().hasListeners(PluginManager::EventType::TextInput)) {

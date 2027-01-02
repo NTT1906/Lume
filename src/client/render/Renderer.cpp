@@ -358,8 +358,8 @@ bool Renderer::init(IDXGISwapChain* chain) {
         D2D1_SIZE_U bitmapSize = myBitmap->GetPixelSize();
         D2D1_PIXEL_FORMAT pixelFormat = myBitmap->GetPixelFormat();
 
-        HRESULT blurHr = d2dCtx->CreateBitmap(
-            bitmapSize, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, pixelFormat), &bmp);
+        HRESULT blurHr = d2dCtx->CreateBitmap(bitmapSize, nullptr, 0,
+                                              D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, pixelFormat), &bmp);
         if (FAILED(blurHr) || !bmp) {
             Logger::Warn("Renderer init: failed to create blur buffer: hr=0x{:08X}", static_cast<unsigned>(blurHr));
         } else {

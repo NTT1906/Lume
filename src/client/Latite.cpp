@@ -368,8 +368,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
             }
             if (entry.first->signature.has_value()) {
                 for (auto const& elem : *entry.first->signature) {
-                    uint8_t pair[2] = { std::to_integer<uint8_t>(elem.byte()),
-                                        std::to_integer<uint8_t>(elem.mask()) };
+                    uint8_t pair[2] = { std::to_integer<uint8_t>(elem.byte()), std::to_integer<uint8_t>(elem.mask()) };
                     fnvMix(sigSetHash, pair, sizeof(pair));
                 }
             }
@@ -435,7 +434,8 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
             } else {
                 entry.second->result = entry.first->result;
                 entry.second->scan_result = entry.first->scan_result;
-                cachedRvas[i] = entry.first->scan_result ? static_cast<uint64_t>(entry.first->scan_result - baseAddr) : 0;
+                cachedRvas[i] =
+                    entry.first->scan_result ? static_cast<uint64_t>(entry.first->scan_result - baseAddr) : 0;
                 sigCount++;
             }
         }
@@ -486,8 +486,8 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
 
     Logger::Info("[timing] startup: logger={} l10n={} construct={} sigs={} hooksCreate={} waitGame={} initialize={} "
                  "total={} ms",
-                 tLogger - tStart, tL10n - tLogger, tConstruct - tL10n, tSigs - tConstruct, tHooks - tSigs, tWait - tHooks,
-                 tInit - tWait, tInit - tStart);
+                 tLogger - tStart, tL10n - tLogger, tConstruct - tL10n, tSigs - tConstruct, tHooks - tSigs,
+                 tWait - tHooks, tInit - tWait, tInit - tStart);
     Logger::Info("Initialized Lume Client");
     return 0ul;
     END_ERROR_HANDLER

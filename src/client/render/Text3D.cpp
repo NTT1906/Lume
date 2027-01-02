@@ -55,8 +55,8 @@ void Text3D::draw(SDK::ScreenContext* screenContext, SDK::Font* font, Vec3 const
     glm::mat4* top = matrixPtr->getWorldMatrixTop();
     if (!top) return;
 
-    SDK::MaterialPtr* textMat = options.renderThrough ? SDK::MaterialPtr::getNameTagText()
-                                                      : SDK::MaterialPtr::getNameTagTextDepthTested();
+    SDK::MaterialPtr* textMat =
+        options.renderThrough ? SDK::MaterialPtr::getNameTagText() : SDK::MaterialPtr::getNameTagTextDepthTested();
     if (!textMat) return;
 
     const glm::mat4 saved = *top;
@@ -79,7 +79,9 @@ void Text3D::draw(SDK::ScreenContext* screenContext, SDK::Font* font, Vec3 const
     ownedLines.reserve(lines.size());
     normalizedLines.reserve(lines.size());
     for (auto const& line : lines) {
-        const bool ascii = std::all_of(line.begin(), line.end(), [](unsigned char ch) { return ch < 0x80; });
+        const bool ascii = std::all_of(line.begin(), line.end(), [](unsigned char ch) {
+            return ch < 0x80;
+        });
         if (ascii) {
             normalizedLines.push_back(line);
         } else {

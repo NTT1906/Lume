@@ -33,8 +33,8 @@ namespace {
     bool isSafePluginFolderName(std::string const& name) {
         if (name.empty() || name == "." || name == "..") return false;
         for (unsigned char ch : name) {
-            if (ch < 0x20 || ch == '\\' || ch == '/' || ch == ':' || ch == '*' || ch == '?' || ch == '"' ||
-                ch == '<' || ch == '>' || ch == '|') {
+            if (ch < 0x20 || ch == '\\' || ch == '/' || ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' ||
+                ch == '>' || ch == '|') {
                 return false;
             }
         }
@@ -330,7 +330,9 @@ bool PluginManager::ensureInstallWorkerStartedLocked() {
     if (installWorkerStarted) return true;
     if (installStopRequested.load(std::memory_order_acquire)) return false;
     try {
-        installThread = std::thread([this]() { installWorker(); });
+        installThread = std::thread([this]() {
+            installWorker();
+        });
         installWorkerStarted = true;
         return true;
     } catch (std::exception const& e) {
@@ -588,8 +590,7 @@ void PluginManager::installWorker() {
                 if (result.has_value()) {
                     installGeneration.fetch_add(1, std::memory_order_acq_rel);
                 }
-                installCompletions.push_back(
-                    InstallCompletion { std::move(result), std::move(request.onComplete) });
+                installCompletions.push_back(InstallCompletion { std::move(result), std::move(request.onComplete) });
             }
         }
     }
@@ -619,7 +620,9 @@ void PluginManager::ensureMarketPluginsLoading() {
     marketStopRequested.store(false, std::memory_order_release);
     marketFetchFailed = false;
     marketFetchActive.store(true, std::memory_order_release);
-    marketThread = std::thread([this]() { marketFetchWorker(); });
+    marketThread = std::thread([this]() {
+        marketFetchWorker();
+    });
 }
 
 std::vector<PluginManager::PluginInfo> PluginManager::getMarketPlugins() {
@@ -627,8 +630,8 @@ std::vector<PluginManager::PluginInfo> PluginManager::getMarketPlugins() {
     return marketPlugins;
 }
 
-std::optional<std::vector<PluginManager::PluginInfo>> PluginManager::fetchMarketPluginsFromNetwork(
-    std::atomic<bool> const& cancel) {
+std::optional<std::vector<PluginManager::PluginInfo>>
+PluginManager::fetchMarketPluginsFromNetwork(std::atomic<bool> const& cancel) {
     using namespace std::chrono_literals;
 
     std::vector<PluginInfo> list;
@@ -734,9 +737,7 @@ std::optional<std::vector<PluginManager::PluginInfo>> PluginManager::fetchMarket
 void PluginManager::marketFetchWorker() {
     struct FinishGuard {
         PluginManager* self;
-        ~FinishGuard() {
-            self->marketFetchActive.store(false, std::memory_order_release);
-        }
+        ~FinishGuard() { self->marketFetchActive.store(false, std::memory_order_release); }
     } finishGuard { this };
 
     std::optional<std::vector<PluginInfo>> fetched;

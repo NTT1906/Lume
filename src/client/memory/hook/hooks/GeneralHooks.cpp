@@ -428,15 +428,13 @@ void GenericHooks::hkOnUri(void* obj, void* pUri) {
             const std::string name = pluginName->second;
             if (pluginManager.isInstallInProgress(name)) {
                 Latite::getNotifications().push(L"Plugin is already installing.");
-            } else if (pluginManager.startInstallScript(
-                           name, [name](std::expected<void, std::string> result) {
-                               if (!result.has_value()) {
-                                   Latite::getNotifications().push(util::StrToWStr(result.error()));
-                               } else {
-                                   Latite::getNotifications().push(
-                                       L"Installed plugin " + util::StrToWStr(name) + L".");
-                               }
-                           })) {
+            } else if (pluginManager.startInstallScript(name, [name](std::expected<void, std::string> result) {
+                           if (!result.has_value()) {
+                               Latite::getNotifications().push(util::StrToWStr(result.error()));
+                           } else {
+                               Latite::getNotifications().push(L"Installed plugin " + util::StrToWStr(name) + L".");
+                           }
+                       })) {
                 Latite::getNotifications().push(L"Installing plugin " + util::StrToWStr(name));
             } else {
                 Latite::getNotifications().push(L"Could not start plugin installation.");
@@ -579,8 +577,8 @@ GenericHooks::GenericHooks()
                                               hkAppPlatformGDK_releaseMouse, "AppPlatform::releaseMouse");
     ForwardSoundSubtitleHook = addHook(Signatures::ClientInstanceScreenModel_forwardSoundSubtitle.result,
                                        hkForwardSoundSubtitle, "ClientInstanceScreenModel::forwardSoundSubtitle");
-    BlockTryGetComponentHook = addHook(Signatures::Block_tryGetComponent.result, hkBlockTryGetComponent,
-                                       "Block::tryGetComponent");
-    RenderChunkBuilderBuildHook = addHook(Signatures::RenderChunkBuilder_build.result, hkRenderChunkBuilderBuild,
-                                          "RenderChunkBuilder::build");
+    BlockTryGetComponentHook =
+        addHook(Signatures::Block_tryGetComponent.result, hkBlockTryGetComponent, "Block::tryGetComponent");
+    RenderChunkBuilderBuildHook =
+        addHook(Signatures::RenderChunkBuilder_build.result, hkRenderChunkBuilderBuild, "RenderChunkBuilder::build");
 }
