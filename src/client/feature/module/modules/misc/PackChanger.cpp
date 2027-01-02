@@ -383,7 +383,7 @@ namespace {
 
 PackChanger::PackChanger()
     : Module("PackChanger", LocalizeString::get("client.module.packChanger.name"),
-             LocalizeString::get("client.module.packChanger.desc"), GAME) {
+             LocalizeString::get("client.module.packChanger.desc"), GAME | EXPERIENCE) {
     listen<RenderOverlayEvent>(static_cast<EventListenerFunc>(&PackChanger::renderOverlay));
 }
 

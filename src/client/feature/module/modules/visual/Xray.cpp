@@ -60,7 +60,7 @@ namespace {
 
 Xray::Xray()
     : Module("Xray", LocalizeString::get("client.module.xray.name"), LocalizeString::get("client.module.xray.desc"),
-             GAME) {
+             CHEAT) {
     mode.addEntry({ mode_chunk, L"Chunk", L"Hide non-target blocks directly during chunk meshing." });
     mode.addEntry({ mode_box, L"Box ESP", L"Scan nearby blocks and draw wireframe boxes." });
     addEnumSetting("mode", L"Mode", L"Xray rendering method.", mode);

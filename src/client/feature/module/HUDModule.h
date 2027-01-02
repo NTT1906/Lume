@@ -9,7 +9,7 @@ public:
     static constexpr float max_scale = 4.f;
 
     HUDModule(std::string const& name, std::wstring const& displayName, std::wstring const& description,
-              Category category, int keybind = 0, bool resizable = true)
+              uint32_t category, int keybind = 0, bool resizable = true)
         : Module(name, displayName, description, category, keybind, true)
         , resizable(resizable) {
         addSetting("pos", LocalizeString::get("client.hudmodule.props.pos.name"), L"<internal setting>", storedPos);
@@ -23,18 +23,18 @@ public:
                    LocalizeString::get("client.hudmodule.props.forceMcRend.desc"), forceMCRend);
     }
     HUDModule(std::string const& name, LocalizedString const& displayName, LocalizedString const& description,
-              Category category, int keybind = 0, bool resizable = true)
+              uint32_t category, int keybind = 0, bool resizable = true)
         : HUDModule(name, displayName.value(), description.value(), category, keybind, resizable) {
         setDisplayName(displayName);
         setDescription(description);
     }
     HUDModule(std::string const& name, LocalizedString const& displayName, std::wstring const& description,
-              Category category, int keybind = 0, bool resizable = true)
+              uint32_t category, int keybind = 0, bool resizable = true)
         : HUDModule(name, displayName.value(), description, category, keybind, resizable) {
         setDisplayName(displayName);
     }
     HUDModule(std::string const& name, std::wstring const& displayName, LocalizedString const& description,
-              Category category, int keybind = 0, bool resizable = true)
+              uint32_t category, int keybind = 0, bool resizable = true)
         : HUDModule(name, displayName, description.value(), category, keybind, resizable) {
         setDescription(description);
     }

@@ -5,22 +5,25 @@
 #include "client/localization/LocalizeString.h"
 #include "client/feature/setting/Setting.h"
 #include "client/feature/setting/SettingGroup.h"
+#include <cstdint>
 #include <functional>
 #include <optional>
 
 class Module : public Listener, public Feature, public std::enable_shared_from_this<Module> {
 public:
-    enum Category {
-        GAME,
-        HUD,
-        GAMEHUD,
-        SCRIPT
+    enum Category : uint32_t {
+        GAME = 1u << 0,
+        HUD = 1u << 1,
+        EXPERIENCE = 1u << 2,
+        CHEAT = 1u << 3,
+        SCRIPT = 1u << 4,
+        GAMEHUD = GAME | HUD
     };
 
     inline static constexpr int nokeybind = 1;
 
     explicit Module(std::string const& name, std::wstring const& displayName, std::wstring const& description,
-                    Category category, int keybind = 0, bool hud = false, bool visible = true)
+                    uint32_t category, int keybind = 0, bool hud = false, bool visible = true)
         : settings(std::make_shared<SettingGroup>(name))
         , modName(name)
         , displayName(displayName)
@@ -53,20 +56,27 @@ public:
 
             settings->addSetting(set);
         }
+        {
+            auto set = std::make_shared<Setting>("favorite", L"Favorite", L"Show this module in the favorites tab.");
+            set->value = &favorite;
+            set->visible = false;
+            set->defaultValue = BoolValue(false);
+            settings->addSetting(set);
+        }
     }
     explicit Module(std::string const& name, LocalizedString const& displayName, LocalizedString const& description,
-                    Category category, int keybind = 0, bool hud = false, bool visible = true)
+                    uint32_t category, int keybind = 0, bool hud = false, bool visible = true)
         : Module(name, displayName.value(), description.value(), category, keybind, hud, visible) {
         setDisplayName(displayName);
         setDescription(description);
     }
     explicit Module(std::string const& name, LocalizedString const& displayName, std::wstring const& description,
-                    Category category, int keybind = 0, bool hud = false, bool visible = true)
+                    uint32_t category, int keybind = 0, bool hud = false, bool visible = true)
         : Module(name, displayName.value(), description, category, keybind, hud, visible) {
         setDisplayName(displayName);
     }
     explicit Module(std::string const& name, std::wstring const& displayName, LocalizedString const& description,
-                    Category category, int keybind = 0, bool hud = false, bool visible = true)
+                    uint32_t category, int keybind = 0, bool hud = false, bool visible = true)
         : Module(name, displayName, description.value(), category, keybind, hud, visible) {
         setDescription(description);
     }
@@ -93,6 +103,8 @@ public:
 
     [[nodiscard]] KeyValue getKeybind() { return std::get<KeyValue>(key); }
     [[nodiscard]] bool isEnabled() { return std::get<BoolValue>(enabled); };
+    [[nodiscard]] bool isFavorite() const { return std::get<BoolValue>(favorite).value; };
+    void setFavorite(bool b) { std::get<BoolValue>(favorite) = b; }
     [[nodiscard]] bool isHud() const { return hud; };
     [[nodiscard]] bool isTextual() const { return textual; };
     [[nodiscard]] bool isVisible() const { return visible; };
@@ -130,7 +142,8 @@ public:
         settings->refreshLocalization();
     }
 
-    [[nodiscard]] Category getCategory() { return category; }
+    [[nodiscard]] uint32_t getCategory() const { return category; }
+    [[nodiscard]] bool hasCategory(Category cat) const { return (category & static_cast<uint32_t>(cat)) != 0; }
 
     std::shared_ptr<Setting> addSetting(std::string const& internalName, std::wstring const& displayName,
                                         std::wstring const& desc, ValueType& val,
@@ -189,12 +202,13 @@ protected:
     std::optional<std::string> descriptionKey;
     std::optional<std::string> displayNameKey;
     ValueType enabled = BoolValue(false);
+    ValueType favorite = BoolValue(false);
     ValueType key = KeyValue(0);
     bool visible;
     bool hud = false;
     bool textual = false;
     bool blocked = false;
-    Category category;
+    uint32_t category;
 
 private:
 };

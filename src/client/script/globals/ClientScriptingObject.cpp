@@ -197,7 +197,7 @@ JsValueRef ClientScriptingObject::mmgrDeregisterModuleCallback(JsValueRef callee
 
     JS::JsGetExternalData(arguments[1], reinterpret_cast<void**>(&mod));
 
-    if (!mod || !(mod->getCategory() == Module::SCRIPT)) {
+    if (!mod || !mod->hasCategory(Module::SCRIPT)) {
         Chakra::ThrowError(L"Object is not a valid script module");
         return undefined;
     }

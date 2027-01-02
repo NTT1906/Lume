@@ -260,7 +260,7 @@ namespace {
 
 TestCustomFont::TestCustomFont()
     : Module("test_custom_font", L"Test Custom Font",
-             L"Tests custom Windows fonts in 2D (DirectWrite overlay) and 3D (depth-tested rasterized quads).", GAME) {
+             L"Tests custom Windows fonts in 2D (DirectWrite overlay) and 3D (depth-tested rasterized quads).", GAME | EXPERIENCE) {
     mode.addEntry({ mode_2d, L"2D", L"DirectWrite overlay projected from 3D world position." });
     mode.addEntry({ mode_3d, L"3D", L"Depth-tested 3D rasterized spans using name_tag materials." });
     mode.addEntry({ mode_3d_textured, L"3D Textured",

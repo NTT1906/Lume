@@ -83,6 +83,41 @@ namespace {
             return std::nullopt;
         }
     }
+
+    void drawStar(D2DUtil& dc, Vec2 const& center, float radius, d2d::Color const& color, bool filled,
+                  float thickness = 1.5f) {
+        auto* factory = Latite::getRenderer().getFactory();
+        if (!factory) return;
+
+        ComPtr<ID2D1PathGeometry> geometry;
+        if (FAILED(factory->CreatePathGeometry(geometry.GetAddressOf()))) return;
+
+        ComPtr<ID2D1GeometrySink> sink;
+        if (FAILED(geometry->Open(sink.GetAddressOf()))) return;
+
+        constexpr int pointCount = 10;
+        constexpr float pi = 3.14159265358979323846f;
+        for (int i = 0; i < pointCount; ++i) {
+            float angle = -pi / 2.f + static_cast<float>(i) * pi / 5.f;
+            float pointRadius = (i % 2 == 0) ? radius : radius * 0.45f;
+            D2D1_POINT_2F point = { center.x + std::cos(angle) * pointRadius,
+                                    center.y + std::sin(angle) * pointRadius };
+            if (i == 0) {
+                sink->BeginFigure(point, D2D1_FIGURE_BEGIN_FILLED);
+            } else {
+                sink->AddLine(point);
+            }
+        }
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        if (FAILED(sink->Close())) return;
+
+        dc.brush->SetColor(color.get());
+        if (filled) {
+            dc.ctx->FillGeometry(geometry.Get(), dc.brush);
+        } else {
+            dc.ctx->DrawGeometry(geometry.Get(), dc.brush, thickness);
+        }
+    }
 }
 
 ClickGUI::ClickGUI() {
@@ -110,6 +145,14 @@ void ClickGUI::updateScrollbarDrag(Vec2 const& mouse) {
 }
 
 void ClickGUI::onRender(Event&) {
+    static const std::array<std::pair<std::string, ModCategory>, 5> categoryOptions = { {
+        { "client.ui.clickGui.category.all.name", CAT_ALL },
+        { "client.ui.clickGui.category.game.name", CAT_GAME },
+        { "client.ui.clickGui.category.hud.name", CAT_HUD },
+        { "client.ui.clickGui.category.experience.name", CAT_EXPERIENCE },
+        { "client.ui.clickGui.category.cheat.name", CAT_CHEAT },
+    } };
+
     static std::vector<ModuleLike> mods = {};
 
     static size_t lastCount = 0;
@@ -175,6 +218,7 @@ void ClickGUI::onRender(Event&) {
     }
 
     bool shouldArrow = true;
+    if (tab != MODULES) categoryDropdownOpen = false;
 
     if (colorPicker.setting) {
         addLayer(cPickerRect);
@@ -518,21 +562,23 @@ void ClickGUI::onRender(Event&) {
                 });
             }
         } else if (tab == MODULES) {
-            // all, game, hud, etc buttons
+            // all, enabled, favorite, plugin buttons
             static std::vector<std::tuple<std::string, ClickGUI::ModTab, d2d::Color, float>> modTabs = {
                 { "client.ui.clickGui.tab.all.name", ALL, searchCol, 0.f },
-                { "client.ui.clickGui.tab.game.name", GAME, searchCol, 0.f },
-                { "client.ui.clickGui.tab.hud.name", HUD, searchCol, 0.f },
-                { "client.ui.clickGui.tab.plugins.name", SCRIPT, searchCol, 0.f }
+                { "client.ui.clickGui.tab.enabled.name", ENABLED, searchCol, 0.f },
+                { "client.ui.clickGui.tab.favorite.name", FAVORITE, searchCol, 0.f },
+                { "client.ui.clickGui.tab.plugins.name", PLUGIN, searchCol, 0.f }
             };
 
             float nodeWidth = guiWidth * 0.083f;
+            const float deltaTime = Latite::getRenderer().getDeltaTime();
 
             RectF nodeRect = rtl ? RectF { searchRect.left - gaps - nodeWidth, searchRect.top, searchRect.left - gaps,
                                            searchRect.bottom }
                                  : RectF { searchRect.right + gaps, searchRect.top, searchRect.right + gaps + nodeWidth,
                                            searchRect.bottom };
             float pressDownHeight = searchRect.getHeight() / 10.f;
+            bool categoryButtonClicked = false;
 
             for (auto& pair : modTabs) {
                 RectF renderTabRect = nodeRect;
@@ -545,13 +591,14 @@ void ClickGUI::onRender(Event&) {
 
                 if (justClicked[0] && contains) {
                     this->modTab = std::get<1>(pair);
+                    categoryDropdownOpen = false;
                     playClickSound();
                     scroll = 0.f;
                 }
 
                 std::get<3>(pair) = std::lerp(
                     std::get<3>(pair), ((contains && mouseButtons[0]) || modTab == std::get<1>(pair)) ? 1.f : 0.f,
-                    Latite::getRenderer().getDeltaTime() / 5.f);
+                    deltaTime / 5.f);
 
                 contains = shouldSelect(renderTabRect, cursorPos);
 
@@ -578,6 +625,91 @@ void ClickGUI::onRender(Event&) {
                 auto oWidth = nodeRect.getWidth() + gaps;
                 nodeRect.left += rtl ? -oWidth : oWidth;
                 nodeRect.right += rtl ? -oWidth : oWidth;
+            }
+
+            const bool showCategory = modTab == ALL;
+            if (!showCategory) categoryDropdownOpen = false;
+            categoryDropdownAnim =
+                std::lerp(categoryDropdownAnim, categoryDropdownOpen ? 1.f : 0.f, deltaTime * 0.3f);
+            if (categoryDropdownOpen && categoryDropdownAnim > 0.995f)
+                categoryDropdownAnim = 1.f;
+            else if (!categoryDropdownOpen && categoryDropdownAnim < 0.005f)
+                categoryDropdownAnim = 0.f;
+
+            if (showCategory) {
+                float categoryWidth = guiWidth * 0.115f;
+                RectF catRect = rtl ? RectF { nodeRect.right - categoryWidth, nodeRect.top, nodeRect.right,
+                                              nodeRect.bottom }
+                                    : RectF { nodeRect.left, nodeRect.top, nodeRect.left + categoryWidth,
+                                              nodeRect.bottom };
+                categorySelectorRect = catRect;
+
+                bool catHovered = shouldSelect(catRect, cursorPos);
+                if (justClicked[0] && catHovered) {
+                    categoryDropdownOpen = !categoryDropdownOpen;
+                    categoryButtonClicked = true;
+                    justClicked[0] = false;
+                    playClickSound();
+                }
+
+                float dropdownPad = searchRect.getHeight() * 0.18f;
+                float entryHeight = searchRect.getHeight() * 1.16f;
+                categoryDropdownRect = { catRect.left, catRect.bottom + dropdownPad, catRect.right,
+                                         catRect.bottom + dropdownPad +
+                                             entryHeight * static_cast<float>(categoryOptions.size()) };
+                for (size_t i = 0; i < categoryOptions.size(); ++i) {
+                    categoryEntryRects[i] = { categoryDropdownRect.left,
+                                              categoryDropdownRect.top + entryHeight * static_cast<float>(i),
+                                              categoryDropdownRect.right,
+                                              categoryDropdownRect.top + entryHeight * static_cast<float>(i + 1) };
+                }
+
+                if (categoryDropdownOpen && justClicked[0] && !categoryButtonClicked) {
+                    if (categoryDropdownRect.contains(cursorPos)) {
+                        for (size_t i = 0; i < categoryOptions.size(); ++i) {
+                            if (!categoryEntryRects[i].contains(cursorPos)) continue;
+                            auto newCategory = categoryOptions[i].second;
+                            if (newCategory != categoryFilter) {
+                                categoryFilter = newCategory;
+                                scroll = 0.f;
+                                lerpScroll = 0.f;
+                                draggingScrollbar = false;
+                            }
+                            categoryDropdownOpen = false;
+                            playClickSound();
+                            break;
+                        }
+                        justClicked[0] = false;
+                    } else if (!catHovered) {
+                        categoryDropdownOpen = false;
+                    }
+                }
+
+                d2d::Color selectorColor = catHovered ? searchCol + 0.1f : searchCol;
+                if (categoryDropdownOpen) selectorColor = searchCol + 0.16f;
+                dc.fillRoundedRectangle(catRect, selectorColor, searchRound);
+                dc.drawRoundedRectangle(catRect, d2d::Color(1.f, 1.f, 1.f, categoryDropdownOpen ? 0.35f : 0.14f),
+                                        searchRound, 1.f, DrawUtil::OutlinePosition::Inside);
+
+                std::string selectedKey = categoryOptions[static_cast<size_t>(categoryFilter)].first;
+                float arrowSize = catRect.getHeight() * 0.24f;
+                float arrowPad = catRect.getWidth() * 0.09f;
+                RectF arrowRect =
+                    rtl ? RectF { catRect.left + arrowPad, catRect.centerY(arrowSize),
+                                  catRect.left + arrowPad + arrowSize, catRect.centerY(arrowSize) + arrowSize }
+                        : RectF { catRect.right - arrowPad - arrowSize, catRect.centerY(arrowSize),
+                                  catRect.right - arrowPad, catRect.centerY(arrowSize) + arrowSize };
+                RectF catTextRect =
+                    rtl ? RectF { catRect.left + arrowPad + arrowSize + arrowPad, catRect.top,
+                                  catRect.right - arrowPad, catRect.bottom }
+                        : RectF { catRect.left + arrowPad, catRect.top, catRect.right - arrowPad - arrowSize - arrowPad,
+                                  catRect.bottom };
+                dc.drawSingleLineFitted(catTextRect, LocalizeString::get(selectedKey),
+                                        d2d::Color(1.f, 1.f, 1.f, 0.9f), FontSelection::PrimaryRegular,
+                                        catRect.getHeight() * 0.45f, DWRITE_TEXT_ALIGNMENT_LEADING,
+                                        DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+                dc.drawBitmapRotated(Latite::getAssets().arrowIcon.getBitmap(), arrowRect,
+                                     categoryDropdownAnim * 180.f, 0.92f);
             }
         }
     }
@@ -618,18 +750,41 @@ void ClickGUI::onRender(Event&) {
             draggingScrollbar = false;
         }
 
+        auto matchesCategory = [this](Module const& module) {
+            switch (categoryFilter) {
+            case CAT_ALL:
+                return true;
+            case CAT_GAME:
+                return module.hasCategory(Module::GAME);
+            case CAT_HUD:
+                return module.hasCategory(Module::HUD);
+            case CAT_EXPERIENCE:
+                return module.hasCategory(Module::EXPERIENCE);
+            case CAT_CHEAT:
+                return module.hasCategory(Module::CHEAT);
+            }
+            return false;
+        };
+
         for (auto& mod : mods) {
-            if (moduleSearch.empty()) {
-                if (modTab == ALL) {
-                    if (!mod.mod) continue;
-                } else if (modTab == GAME) {
-                    if (!mod.mod || mod.mod->getCategory() == Module::HUD) continue;
-                } else if (modTab == HUD) {
-                    if (!mod.mod || !mod.mod->isHud()) continue;
-                } else if (modTab == SCRIPT) {
-                    if (!mod.isMarketScript) continue;
-                }
-            } else {
+            bool include = false;
+            switch (modTab) {
+            case ALL:
+                include = mod.mod && matchesCategory(*mod.mod);
+                break;
+            case ENABLED:
+                include = mod.mod && mod.mod->isEnabled();
+                break;
+            case FAVORITE:
+                include = mod.mod && mod.mod->isFavorite();
+                break;
+            case PLUGIN:
+                include = mod.isMarketScript;
+                break;
+            }
+            if (!include) continue;
+
+            if (!moduleSearch.empty()) {
                 bool matches = containsSearch(mod.name, moduleSearch) ||
                                containsSearch(mod.description, moduleSearch) ||
                                containsSearch(mod.pluginAuthor, moduleSearch);
@@ -686,6 +841,14 @@ void ClickGUI::onRender(Event&) {
                                                  modRect.left + togglePad + toggleWidth, modRect.bottom - togglePad }
                                        : RectF { modRect.right - togglePad - toggleWidth, modRect.top + togglePad,
                                                  modRect.right - togglePad, modRect.bottom - togglePad };
+
+                float favGap = modWidth * 0.018f;
+                float favSize = toggleRect.getHeight();
+                RectF favRect =
+                    rtl ? RectF { toggleRect.right + favGap, toggleRect.top, toggleRect.right + favGap + favSize,
+                                  toggleRect.bottom }
+                        : RectF { toggleRect.left - favGap - favSize, toggleRect.top, toggleRect.left - favGap,
+                                  toggleRect.bottom };
 
                 // module settings calculations
                 dc.ctx->SetTarget(auxiliaryBitmap.Get());
@@ -838,11 +1001,12 @@ void ClickGUI::onRender(Event&) {
 
                 float toggleNameMargin = modWidth * 0.018f;
 
-                // Make the text end before the toggle rectangle
+                // Make the text end before the favorite star / toggle rectangle
+                RectF textEndRect = mod.mod ? favRect : toggleRect;
                 if (rtl) {
-                    textRect.left = toggleRect.right + toggleNameMargin;
+                    textRect.left = textEndRect.right + toggleNameMargin;
                 } else {
-                    textRect.right = toggleRect.left - toggleNameMargin;
+                    textRect.right = textEndRect.left - toggleNameMargin;
                 }
                 dc.drawWrappedTextClipped(textRect, mod.name, { 1.f, 1.f, 1.f, 1.f }, FontSelection::PrimaryLight,
                                           textHeight, DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -915,6 +1079,21 @@ void ClickGUI::onRender(Event&) {
                     }
                 }
 
+                if (mod.mod) {
+                    bool favHovered = shouldSelect(favRect, cursorPos) && !shouldSelect(toggleRect, cursorPos);
+                    if (favHovered && justClicked[0]) {
+                        mod.mod->setFavorite(!mod.mod->isFavorite());
+                        justClicked[0] = false;
+                        playClickSound();
+                    }
+                    bool favorite = mod.mod->isFavorite();
+                    d2d::Color starColor =
+                        favorite ? accentColor
+                                 : d2d::Color(1.f, 1.f, 1.f, favHovered ? 0.9f : 0.5f);
+                    drawStar(dc, favRect.center(), favRect.getWidth() * 0.42f, starColor, favorite,
+                             std::max(1.f, 1.5f * adaptedScale));
+                }
+
                 RectF arrowRc = rtl ? RectF { modRect.right - modRect.getHeight() * 0.70f,
                                               modRect.top + (modRect.getHeight() * 0.4f),
                                               modRect.right - (modRect.getHeight() * 0.4f),
@@ -925,7 +1104,8 @@ void ClickGUI::onRender(Event&) {
                                               modRect.bottom - modRect.getHeight() * 0.4f };
                 // arrow
                 if (mod.mod) {
-                    if (this->shouldSelect(modRect, cursorPos) && !shouldSelect(toggleRect, cursorPos)) {
+                    if (this->shouldSelect(modRect, cursorPos) && !shouldSelect(toggleRect, cursorPos) &&
+                        !shouldSelect(favRect, cursorPos)) {
                         if (justClicked[0]) {
                             mod.isExtended = !mod.isExtended;
                             // playClickSound();
@@ -1064,6 +1244,41 @@ void ClickGUI::onRender(Event&) {
         }
     }
 
+    if (tab == MODULES && modTab == ALL && categoryDropdownAnim > 0.f && categorySelectorRect.getHeight() > 0.f) {
+        float round = categorySelectorRect.getHeight() * 0.416f;
+        float entryPadX = categorySelectorRect.getHeight() * 0.42f;
+        float entryTextSize = categorySelectorRect.getHeight() * 0.45f;
+
+        RectF animatedDropdownRect = categoryDropdownRect;
+        animatedDropdownRect.bottom =
+            categoryDropdownRect.top + categoryDropdownRect.getHeight() * categoryDropdownAnim;
+
+        dc.ctx->PushAxisAlignedClip(animatedDropdownRect.get(), D2D1_ANTIALIAS_MODE_ALIASED);
+        dc.fillRoundedRectangle(categoryDropdownRect, d2d::Color::RGB(0x2E, 0x2E, 0x2E).asAlpha(0.96f), round);
+        dc.drawRoundedRectangle(categoryDropdownRect, d2d::Color(1.f, 1.f, 1.f, 0.18f), round, 0.75f,
+                                DrawUtil::OutlinePosition::Inside);
+
+        for (size_t i = 0; i < categoryOptions.size(); ++i) {
+            RectF const& entryRect = categoryEntryRects[i];
+            bool entryHovered = categoryDropdownOpen && animatedDropdownRect.contains(cursorPos) &&
+                                entryRect.contains(cursorPos);
+            bool entrySelected = static_cast<int>(i) == static_cast<int>(categoryFilter);
+            if (entryHovered || entrySelected) {
+                dc.fillRoundedRectangle(entryRect,
+                                        (entrySelected ? accentColor : d2d::Color::RGB(0xD9, 0xD9, 0xD9))
+                                            .asAlpha(entrySelected ? 0.34f : 0.12f),
+                                        round);
+            }
+
+            RectF entryTextRect = { entryRect.left + entryPadX, entryRect.top, entryRect.right - entryPadX,
+                                    entryRect.bottom };
+            dc.drawSingleLineFitted(entryTextRect, LocalizeString::get(categoryOptions[i].first), d2d::Colors::WHITE,
+                                    FontSelection::PrimaryRegular, entryTextSize, DWRITE_TEXT_ALIGNMENT_LEADING,
+                                    DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        }
+        dc.ctx->PopAxisAlignedClip();
+    }
+
     dc.ctx->SetTransform(oTransform);
     dc.ctx->DrawImage(compositeEffect.Get());
     dc.ctx->SetTransform(currentMatr);
@@ -1118,6 +1333,11 @@ void ClickGUI::onKey(Event& evGeneric) {
     if (ev.getKey() == VK_F11) return;
 
     if (searchTextBox.isSelected()) {
+        ev.setCancelled(true);
+        return;
+    }
+    if (categoryDropdownOpen && ev.isDown() && ev.getKey() == VK_ESCAPE) {
+        categoryDropdownOpen = false;
         ev.setCancelled(true);
         return;
     }

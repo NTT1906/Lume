@@ -160,7 +160,7 @@ void HUDEditor::onRenderLayer(Event& evGeneric) {
                     Latite::getRenderer().getDeviceContext()) {
                     auto rMod = reinterpret_cast<HUDModule*>(mod.get());
 
-                    if (rMod->getCategory() == Module::SCRIPT) {
+                    if (rMod->hasCategory(Module::SCRIPT)) {
                         if (!rMod->isTextual()) {
                             auto jsRMod = reinterpret_cast<JsHUDModule*>(mod.get());
 

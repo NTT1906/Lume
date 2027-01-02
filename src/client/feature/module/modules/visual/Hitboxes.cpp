@@ -4,7 +4,7 @@
 
 Hitboxes::Hitboxes()
     : Module("Hitboxes", LocalizeString::get("client.module.hitboxes.name"),
-             LocalizeString::get("client.module.hitboxes.desc"), GAME) {
+             LocalizeString::get("client.module.hitboxes.desc"), CHEAT) {
     addSetting("transparent", LocalizeString::get("client.module.hitboxes.transparent.name"),
                LocalizeString::get("client.module.hitboxes.transparent.desc"), transparent);
     addSetting("boxColor", LocalizeString::get("client.module.hitboxes.boxColor.name"),

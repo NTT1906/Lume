@@ -29,6 +29,8 @@ public:
     void jumpToModule(std::string const& name) {
         jumpModule = name;
         modTab = ALL;
+        categoryFilter = CAT_ALL;
+        categoryDropdownOpen = false;
     }
 
     void requestModuleListRebuild() { shouldRebuildModLikes = true; }
@@ -85,10 +87,18 @@ private:
 
     enum ModTab {
         ALL = 0,
-        GAME,
-        HUD,
-        SCRIPT
+        ENABLED,
+        FAVORITE,
+        PLUGIN
     } modTab = ALL;
+
+    enum ModCategory {
+        CAT_ALL = 0,
+        CAT_GAME,
+        CAT_HUD,
+        CAT_EXPERIENCE,
+        CAT_CHEAT
+    } categoryFilter = CAT_ALL;
 
     struct ModuleLike {
         std::wstring name;
@@ -125,6 +135,11 @@ private:
     d2d::Rect cPickerRect = {};
     d2d::Rect scrollbarTrackRect = {};
     d2d::Rect scrollbarThumbRect = {};
+    d2d::Rect categorySelectorRect = {};
+    d2d::Rect categoryDropdownRect = {};
+    std::array<d2d::Rect, 5> categoryEntryRects = {};
+    bool categoryDropdownOpen = false;
+    float categoryDropdownAnim = 0.f;
 
     Setting* activeSetting = nullptr;
     Setting* dropdownSetting = nullptr;

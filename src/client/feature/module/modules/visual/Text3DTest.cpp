@@ -16,7 +16,7 @@ namespace {
 }
 
 Text3DTest::Text3DTest()
-    : Module("Text3DTest", L"Text3D Test", L"Renders a floating 3D leaderboard label to test Text3D.", GAME) {
+    : Module("Text3DTest", L"Text3D Test", L"Renders a floating 3D leaderboard label to test Text3D.", GAME | EXPERIENCE) {
     addSliderSetting("scale", L"Scale", L"World scale of the 3D text.", scale, FloatValue(0.005f), FloatValue(0.1f),
                      FloatValue(0.002f));
     addSetting("drawBackground", L"Draw Background", L"Render a dark quad behind the text.", drawBackground);
