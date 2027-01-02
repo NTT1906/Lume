@@ -71,11 +71,28 @@ void Text3D::draw(SDK::ScreenContext* screenContext, SDK::Font* font, Vec3 const
         *screenContext->shaderColor = { 1.f, 1.f, 1.f, 1.f };
     }
 
+    // BitmapFont has no OpenType shaping/combining-mark placement. NFD text (e.g. Vietnamese
+    // typed with decomposed accents) renders the base letters but silently drops combining marks.
+    // Normalize to NFC so precomposed glyphs from the glyph pages are used instead.
+    std::vector<std::string> ownedLines;
+    std::vector<std::string_view> normalizedLines;
+    ownedLines.reserve(lines.size());
+    normalizedLines.reserve(lines.size());
+    for (auto const& line : lines) {
+        const bool ascii = std::all_of(line.begin(), line.end(), [](unsigned char ch) { return ch < 0x80; });
+        if (ascii) {
+            normalizedLines.push_back(line);
+        } else {
+            ownedLines.push_back(util::NormalizeUtf8Nfc(line));
+            normalizedLines.push_back(ownedLines.back());
+        }
+    }
+
     const float lineHeight = font->getLineHeight() * options.lineSpacing;
     float maxWidth = 0.f;
     std::vector<float> widths;
-    widths.reserve(lines.size());
-    for (auto const& line : lines) {
+    widths.reserve(normalizedLines.size());
+    for (auto const& line : normalizedLines) {
         float w = static_cast<float>(font->getLineLength(line, 1.f, false));
         widths.push_back(w);
         maxWidth = std::max(maxWidth, w);
@@ -123,10 +140,11 @@ void Text3D::draw(SDK::ScreenContext* screenContext, SDK::Font* font, Vec3 const
         }
     }
 
-    for (size_t i = 0; i < lines.size(); ++i) {
+    for (size_t i = 0; i < normalizedLines.size(); ++i) {
         const float x = options.centered ? -widths[i] * 0.5f : 0.f;
         const float y = startY + static_cast<float>(i) * lineHeight;
-        font->drawTransformed(screenContext, lines[i], x, y, options.textColor, false, options.shadow, false, textMat);
+        font->drawTransformed(screenContext, normalizedLines[i], x, y, options.textColor, false, options.shadow, false,
+                              textMat);
     }
 
     if (hasShaderColor) {

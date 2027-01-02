@@ -113,7 +113,9 @@ namespace {
                 out.push_back(input[i]);
             }
         }
-        return out;
+        // GDI's DrawTextW does not compose combining marks; normalize so Vietnamese (and other
+        // decomposable scripts) use precomposed glyphs in the 3D rasterized/spans paths too.
+        return util::NormalizeWideNfc(out);
     }
 
     UINT getGdiAlign(int preset) {

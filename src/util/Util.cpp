@@ -245,6 +245,36 @@ std::string util::WStrToStr(std::wstring const& ws) {
     return ret;
 }
 
+std::wstring util::NormalizeWideNfc(std::wstring const& ws) {
+    if (ws.empty()) return {};
+    const int needed = NormalizeString(NormalizationC, ws.data(), static_cast<int>(ws.size()), nullptr, 0);
+    if (needed <= 0) return ws;
+    std::wstring out(static_cast<size_t>(needed) + 1, L'\0');
+    const int written =
+        NormalizeString(NormalizationC, ws.data(), static_cast<int>(ws.size()), out.data(), static_cast<int>(out.size()));
+    if (written <= 0) return ws;
+    out.resize(static_cast<size_t>(written));
+    return out;
+}
+
+std::string util::NormalizeUtf8Nfc(std::string_view sv) {
+    if (sv.empty()) return {};
+    bool ascii = true;
+    for (unsigned char ch : sv) {
+        if (ch >= 0x80) {
+            ascii = false;
+            break;
+        }
+    }
+    if (ascii) return std::string(sv);
+
+    const int wlen = MultiByteToWideChar(CP_UTF8, 0, sv.data(), static_cast<int>(sv.size()), nullptr, 0);
+    if (wlen <= 0) return std::string(sv);
+    std::wstring wide(static_cast<size_t>(wlen), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, sv.data(), static_cast<int>(sv.size()), wide.data(), wlen);
+    return WStrToStr(NormalizeWideNfc(wide));
+}
+
 std::string util::RedactPrivatePaths(std::string text) {
     static auto const redactions = BuildPrivatePathRedactions();
     for (auto const& [path, token] : redactions) {

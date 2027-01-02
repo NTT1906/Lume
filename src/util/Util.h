@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <string_view>
 #include <filesystem>
 #include <vector>
 
@@ -17,6 +18,10 @@ namespace util {
     extern std::filesystem::path GetLatitePath();
     extern std::wstring StrToWStr(std::string const& s);
     extern std::string WStrToStr(std::wstring const& ws);
+    // Canonical composition (NFC). Prefer NFC for Minecraft's BitmapFont, which has no
+    // combining-mark/OpenType shaping support and silently skips combining marks (e.g. NFD Vietnamese).
+    extern std::wstring NormalizeWideNfc(std::wstring const& ws);
+    extern std::string NormalizeUtf8Nfc(std::string_view sv);
     extern std::string RedactPrivatePaths(std::string text);
     extern std::wstring FormatWString(std::wstring const& formatString, std::vector<std::wstring> const& formatArgs);
     extern std::string Format(std::string const& s);

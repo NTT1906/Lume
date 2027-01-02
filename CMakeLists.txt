@@ -187,6 +187,7 @@ target_link_libraries(Latite PRIVATE
 
         # Text rendering
         dwrite
+        Normaliz.lib
 
         # ImageNtHeader for mnemosyne
         Dbghelp
