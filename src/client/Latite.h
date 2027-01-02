@@ -182,8 +182,8 @@ private:
     ValueType useDX11 = BoolValue(false);
     ValueType forceDisableVSync = BoolValue(false);
     ValueType menuBlur = FloatValue(20.f);
-    ValueType accentColor = ColorValue(static_cast<float>(0x32) / 255.f, static_cast<float>(0x39) / 255.f,
-                                       static_cast<float>(0x76) / 255.f);
+    ValueType accentColor = ColorValue(static_cast<float>(0xF5) / 255.f, static_cast<float>(0x9E) / 255.f,
+                                       static_cast<float>(0x0B) / 255.f);
     ValueType minimalViewBob = BoolValue(false);
     ValueType minecraftRenderer = BoolValue(false);
     ValueType textShadow = BoolValue(true);

@@ -95,6 +95,7 @@ private:
         std::wstring description;
         std::string pluginId;
         std::wstring pluginAuthor;
+        std::wstring pluginVersion;
         std::shared_ptr<Module> mod;
         bool isExtended = false;
         bool isMarketScript = false;

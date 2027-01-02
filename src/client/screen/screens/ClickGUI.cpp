@@ -139,7 +139,7 @@ void ClickGUI::onRender(Event&) {
         marketScriptCount = plugins.size();
 
         for (auto& plug : plugins) {
-            ModuleLike container { plug.name, plug.desc, plug.id, plug.author, nullptr };
+            ModuleLike container { plug.name, plug.desc, plug.id, plug.author, plug.version, nullptr };
             container.isMarketScript = true;
             container.pluginAuthor = plug.author;
 
@@ -152,7 +152,7 @@ void ClickGUI::onRender(Event&) {
 
         Latite::getModuleManager().forEach([&](std::shared_ptr<Module> mod) {
             if (mod->isVisible()) {
-                ModuleLike container { mod->getDisplayName(), mod->desc(), {}, {}, mod };
+                ModuleLike container { mod->getDisplayName(), mod->desc(), {}, {}, {}, mod };
                 mods.emplace_back(container);
             }
             return false;
@@ -825,11 +825,14 @@ void ClickGUI::onRender(Event&) {
                     authorRect.top = textRect.bottom;
                     authorRect.bottom = modRect.bottom;
 
+                    std::wstring byline = util::FormatWString(
+                        LocalizeString::get("client.ui.clickGui.pluginAuthor.name"), { mod.pluginAuthor });
+                    if (!mod.pluginVersion.empty()) {
+                        byline += L"  \u2022  v" + mod.pluginVersion;
+                    }
+
                     dc.drawSingleLineFitted(
-                        authorRect,
-                        util::FormatWString(LocalizeString::get("client.ui.clickGui.pluginAuthor.name"),
-                                            { mod.pluginAuthor }),
-                        d2d::Color(1.f, 1.f, 1.f, 0.57f), FontSelection::PrimarySemilight,
+                        authorRect, byline, d2d::Color(1.f, 1.f, 1.f, 0.57f), FontSelection::PrimarySemilight,
                         authorRect.getHeight() * 0.7f, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
                 }
 
